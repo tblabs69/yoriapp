@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Yori · Ton journal à décorer, une enveloppe chaque jour</title>
+  <meta name="description" content="Yori est un journal intime à décorer. Chaque jour, tu ouvres une enveloppe, tu découvres trois stickers ou papiers, et tu composes ta page.">
+  <link rel="canonical" href="https://getyori.app/">
+  <meta name="theme-color" content="#F5EEE3">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://getyori.app/">
+  <meta property="og:site_name" content="Yori">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:title" content="Yori · Ton journal à décorer">
+  <meta property="og:description" content="Chaque jour, une enveloppe à ouvrir et une page rien qu'à toi.">
+  <meta property="og:image" content="https://getyori.app/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="app/polices/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="app/polices/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="app/polices.css">
+  <link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+  <a class="evitement" href="#contenu">Aller au contenu</a>
+
+  <header class="barre">
+    <a class="marque" href="#haut" aria-label="Yori, retour en haut">
+      <svg class="sceau" viewBox="0 0 100 100" aria-hidden="true"><use href="#sceau"/></svg>
+      <span>Yori</span>
+    </a>
+    <nav class="barre-liens" aria-label="Navigation">
+      <a href="#comment">Comment ça marche</a>
+      <a href="#collections">Collections</a>
+      <a href="#questions">Questions</a>
+    </nav>
+    <a class="bouton contour petit" href="app/">Essayer la démo</a>
+  </header>
+
+  <main id="contenu">
+    <!-- ACCROCHE -->
+    <section class="accroche" id="haut">
+      <div class="accroche-texte">
+        <p class="pastille"><b>1 247</b> sur la liste d'attente</p>
+        <h1>Chaque jour, une enveloppe.<br><em>Et une page rien qu'à toi.</em></h1>
+        <p class="chapo">Yori est un journal intime à décorer. Chaque jour, tu ouvres une enveloppe, tu découvres trois stickers ou papiers, et tu composes ta page.</p>
+
+        <form class="inscription" data-inscription novalidate>
+          <label class="invisible" for="email-haut">Ton adresse email</label>
+          <input id="email-haut" type="email" name="email" placeholder="ton@email.com" autocomplete="email" inputmode="email" required>
+          <button class="bouton plein-mobile" type="submit">Préviens-moi à la sortie</button>
+          <p class="retour" role="status" aria-live="polite"></p>
+        </form>
+        <p class="rassure">Gratuit · iOS et Android · Les premières inscrites recevront la Yori Box, 50 stickers offerts au lancement.</p>
+        <p class="mentions">Ton email sert uniquement à te prévenir de la sortie. Pour le retirer, écris à <a href="mailto:hello@getyori.app">hello@getyori.app</a>.</p>
+        <a class="lien-demo" href="app/">Ou essaie la démo tout de suite, dans ton navigateur
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+
+      <div class="accroche-video">
+        <img class="flottant f1" src="app/assets/stickers/renard.webp" alt="" loading="lazy">
+        <img class="flottant f2" src="app/assets/stickers/carte_du_ciel.webp" alt="" loading="lazy">
+        <img class="flottant f3" src="app/assets/stickers/coquelicot.webp" alt="" loading="lazy">
+        <img class="flottant f4" src="app/assets/stickers/matcha_glace.webp" alt="" loading="lazy">
+        <div class="telephone">
+          <video id="pub" autoplay loop muted playsinline preload="metadata" poster="video/yori-poster.jpg" aria-label="Présentation de Yori : ouverture de l'enveloppe du jour, puis décoration d'une page de journal">
+            <source src="video/yori.mp4" type="video/mp4">
+          </video>
+          <button class="lecture" type="button" id="pub-pause" aria-label="Mettre la vidéo en pause">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M9 6v12M15 6v12"/><path class="i-lecture" d="M8 5l11 7-11 7z"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMMENT ÇA MARCHE -->
+    <section class="bloc" id="comment">
+      <p class="surtitre">Comment ça marche</p>
+      <h2>Trois gestes, quelques minutes</h2>
+      <ol class="etapes">
+        <li class="etape apparait">
+          <div class="etape-visuel v-enveloppe">
+            <img src="app/assets/stickers/lettre_cachetee.webp" alt="" loading="lazy">
+          </div>
+          <span class="numero">1</span>
+          <h3>Ouvre ton enveloppe</h3>
+          <p>Trois cartes par jour : des stickers, des papiers, et parfois une carte rare ou légendaire. Les chances sont affichées, et l'enveloppe est offerte à tout le monde.</p>
+        </li>
+        <li class="etape apparait">
+          <div class="etape-visuel v-page">
+            <img src="app/assets/stickers/tricot_en_cours.webp" alt="" loading="lazy">
+          </div>
+          <span class="numero">2</span>
+          <h3>Décore ta page</h3>
+          <p>Écris à la main, colle tes stickers, pose un bout de masking tape, choisis ton papier. Tout se déplace, se tourne et s'agrandit du bout du doigt.</p>
+        </li>
+        <li class="etape apparait">
+          <div class="etape-visuel v-souvenir">
+            <img src="app/assets/stickers/bande_photomaton.webp" alt="" loading="lazy">
+          </div>
+          <span class="numero">3</span>
+          <h3>Garde tes souvenirs</h3>
+          <p>Ton mois se colore au fil des pages. Un mois plus tard, Yori te remontre ce que tu écrivais. Et si une page te plaît, tu la partages en image.</p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- COLLECTIONS -->
+    <section class="bloc bloc-large" id="collections">
+      <p class="surtitre">À collectionner</p>
+      <h2>Plus de 200 stickers et papiers</h2>
+      <p class="chapo centre">Dix collections, chacune avec sa matière : aquarelle, collage, fleurs séchées, broderie, gouache.</p>
+      <div class="defile" aria-hidden="true">
+        <div class="defile-piste" data-defile></div>
+      </div>
+      <ul class="collections" data-collections></ul>
+    </section>
+
+    <!-- EN DOUCEUR -->
+    <section class="bloc" id="douceur">
+      <p class="surtitre">Notre façon de faire</p>
+      <h2>Un journal qui te laisse tranquille</h2>
+      <div class="atouts">
+        <article class="atout apparait">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg>
+          <h3>Aucune série à tenir</h3>
+          <p>Tu écris quand tu en as envie. Un jour sans page ne retire rien, et trois pages dans la semaine t'offrent une enveloppe bonus.</p>
+        </article>
+        <article class="atout apparait">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+          <h3>Le hasard reste un cadeau</h3>
+          <p>L'enveloppe du jour est offerte, avec les mêmes chances pour tout le monde. Rien d'aléatoire ne s'achète dans Yori.</p>
+        </article>
+        <article class="atout apparait">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
+          <h3>À partager, si tu veux</h3>
+          <p>Chaque page devient une image en un geste, prête pour une story ou pour une amie. Tu peux aussi offrir un sticker en double.</p>
+        </article>
+        <article class="atout apparait">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+          <h3>Pensé pour le soir</h3>
+          <p>Un thème nuit pour écrire au lit, une humeur en un mot si tu le souhaites, et un rappel seulement si tu le demandes.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- TÉMOIGNAGES -->
+    <section class="bloc" id="avis">
+      <p class="surtitre">Elles ont testé l'alpha</p>
+      <h2>Ce qu'elles en disent</h2>
+      <div class="avis">
+        <figure class="avis-carte apparait">
+          <blockquote>J'ai pu tester l'alpha et franchement c'est une dinguerie. J'ouvre mon enveloppe chaque matin avec mon café, c'est devenu mon moment à moi. J'ai trop hâte que ça sorte pour montrer à mes copines !</blockquote>
+          <figcaption><b>Léa, 22 ans</b><span>Étudiante en psycho</span></figcaption>
+        </figure>
+        <figure class="avis-carte apparait">
+          <blockquote>En alpha depuis 3 semaines et je suis déjà obsédée. Les stickers sont trop beaux, l'UI est clean, et le Magic Blur pour mes stories Insta ? C'est juste parfait. Sortez-la vite svp 😭</blockquote>
+          <figcaption><b>Camille, 26 ans</b><span>Illustratrice</span></figcaption>
+        </figure>
+        <figure class="avis-carte apparait">
+          <blockquote>J'ai testé en alpha et omg. C'est la seule app de journaling qui me fait kiffer. J'ouvre mes enveloppes genre 3 fois par jour tellement c'est satisfaisant. Vivement le lancement officiel 🌸</blockquote>
+          <figcaption><b>Sarah, 19 ans</b><span>Content Creator</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- QUESTIONS -->
+    <section class="bloc etroit" id="questions">
+      <p class="surtitre">Questions</p>
+      <h2>Ce que tu veux savoir</h2>
+      <div class="faq">
+        <details>
+          <summary>Est-ce que Yori est gratuit ?</summary>
+          <p>Oui. Le journal, la collection et l'enveloppe du jour sont gratuits. Plus tard, une formule Yori+ ajoutera des extras, comme une collection signée chaque mois ou la sauvegarde de ton journal. Tu sauras toujours ce que tu reçois avant de choisir.</p>
+        </details>
+        <details>
+          <summary>Pourquoi une enveloppe plutôt qu'une boutique de stickers ?</summary>
+          <p>Pour retrouver le plaisir de la vraie papeterie. Tu composes ta page avec ce que tu as reçu, sans passer une heure à choisir. Et si un sticker te manque, tes doublons se transforment en pétales pour le choisir directement.</p>
+        </details>
+        <details>
+          <summary>Je peux l'essayer maintenant ?</summary>
+          <p>Oui, une démo tourne déjà dans ton navigateur, sur téléphone comme sur ordinateur. Dans cette démo, tout ce que tu écris reste sur ton appareil. <a href="app/">Ouvrir la démo</a>.</p>
+        </details>
+        <details>
+          <summary>Quand est-ce que l'app sort ?</summary>
+          <p>On peaufine encore. L'app arrivera sur iOS et Android, et les inscrites à la liste d'attente seront prévenues en premier, avec leur Yori Box de 50 stickers.</p>
+        </details>
+        <details>
+          <summary>À partir de quel âge ?</summary>
+          <p>Yori est pensé pour les 15 ans et plus.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- DERNIER APPEL -->
+    <section class="final">
+      <svg class="sceau grand" viewBox="0 0 100 100" aria-hidden="true"><use href="#sceau"/></svg>
+      <h2>Ta première enveloppe t'attend</h2>
+      <p class="chapo centre">Laisse ton email, on te prévient dès que l'app est prête.</p>
+      <form class="inscription centre" data-inscription novalidate>
+        <label class="invisible" for="email-bas">Ton adresse email</label>
+        <input id="email-bas" type="email" name="email" placeholder="ton@email.com" autocomplete="email" inputmode="email" required>
+        <button class="bouton plein-mobile" type="submit">Préviens-moi à la sortie</button>
+        <p class="retour" role="status" aria-live="polite"></p>
+      </form>
+      <a class="lien-demo" href="app/">Ou essaie la démo tout de suite
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </section>
+  </main>
+
+  <footer class="pied">
+    <a class="marque" href="#haut">
+      <svg class="sceau" viewBox="0 0 100 100" aria-hidden="true"><use href="#sceau"/></svg><span>Yori</span>
+    </a>
+    <p>Créé avec l'amour du journaling · <a href="mailto:hello@getyori.app">hello@getyori.app</a></p>
+  </footer>
+
+  <!-- Le sceau de cire, défini une fois -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <radialGradient id="cire" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#E7957A"/><stop offset=".55" stop-color="#C4663F"/><stop offset="1" stop-color="#94452B"/></radialGradient>
+      <symbol id="sceau" viewBox="0 0 100 100">
+        <path id="sceau-forme" fill="url(#cire)" d=""/>
+        <circle cx="50" cy="50" r="35" fill="none" stroke="rgba(255,230,215,.35)" stroke-width="2"/>
+        <g fill="#FBE3DA" opacity=".95">
+          <ellipse cx="50" cy="31" rx="10.5" ry="15"/>
+          <ellipse cx="50" cy="31" rx="10.5" ry="15" transform="rotate(72 50 50)"/>
+          <ellipse cx="50" cy="31" rx="10.5" ry="15" transform="rotate(144 50 50)"/>
+          <ellipse cx="50" cy="31" rx="10.5" ry="15" transform="rotate(216 50 50)"/>
+          <ellipse cx="50" cy="31" rx="10.5" ry="15" transform="rotate(288 50 50)"/>
+        </g>
+        <circle cx="50" cy="50" r="6.5" fill="#F3C1CA"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <script src="script.js?v=1"></script>
+</body>
+</html>
