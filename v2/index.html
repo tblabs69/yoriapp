@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F5EEE3">
+  <title>Yori</title>
+  <link rel="preload" href="polices/caveat.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="polices/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="polices/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="polices.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=14">
+</head>
+<body>
+  <div class="app" id="app">
+
+    <!-- ACCUEIL -->
+    <section class="ecran actif" id="ecran-accueil" data-nav="accueil">
+      <header class="entete entete-ligne">
+        <div>
+          <p class="surtitre" id="accueil-date"></p>
+          <h1 class="titre" id="accueil-salut">Bonjour.</h1>
+        </div>
+        <button class="bouton-icone" id="btn-theme" type="button" aria-label="Changer de thème"></button>
+      </header>
+      <div id="accueil-enveloppe"></div>
+      <div id="accueil-page"></div>
+      <div id="accueil-mois"></div>
+    </section>
+
+    <!-- JOURNAL -->
+    <section class="ecran" id="ecran-journal" data-nav="journal">
+      <header class="entete">
+        <p class="surtitre" id="journal-compte"></p>
+        <h1 class="titre">Mon journal</h1>
+      </header>
+      <div id="journal-grille" class="grille-pages"></div>
+    </section>
+
+    <!-- COLLECTION -->
+    <section class="ecran" id="ecran-collection" data-nav="collection">
+      <header class="entete entete-ligne">
+        <div>
+          <p class="surtitre" id="collection-compte"></p>
+          <h1 class="titre">Collection</h1>
+        </div>
+        <button class="pastille-petales" id="collection-petales" type="button" aria-label="Pétales"></button>
+      </header>
+      <div class="segments" role="tablist">
+        <button class="segment actif" data-onglet="stickers" type="button" role="tab" aria-selected="true">Stickers</button>
+        <button class="segment" data-onglet="fonds" type="button" role="tab" aria-selected="false">Fonds</button>
+      </div>
+      <div id="collection-contenu"></div>
+    </section>
+
+    <!-- YORI+ -->
+    <section class="ecran" id="ecran-plus" data-nav="plus">
+      <div id="plus-contenu"></div>
+    </section>
+
+    <!-- ÉDITEUR (plein écran) -->
+    <section class="ecran ecran-plein" id="ecran-editeur">
+      <div class="editeur-barre">
+        <button class="bouton-icone" id="editeur-retour" type="button" aria-label="Retour">
+          <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="editeur-milieu">
+          <span class="editeur-date" id="editeur-date"></span>
+          <span class="editeur-statut" id="editeur-statut">Enregistré</span>
+        </div>
+        <button class="bouton-icone" id="editeur-annuler" type="button" aria-label="Annuler" disabled>
+          <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+        </button>
+        <button class="bouton petit" id="editeur-fini" type="button">Terminé</button>
+      </div>
+      <div class="editeur-zone" id="editeur-zone">
+        <div class="page" id="editeur-page"></div>
+      </div>
+      <p class="astuce" id="astuce" role="status" aria-live="polite"></p>
+      <div class="editeur-outils">
+        <button class="outil" data-outil="stickers" type="button">
+          <svg viewBox="0 0 24 24"><path d="M14 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h8l7-7V6a3 3 0 0 0-3-3z"/><path d="M14 21v-4a3 3 0 0 1 3-3h4"/></svg>
+          Stickers
+        </button>
+        <button class="outil" data-outil="fonds" type="button">
+          <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 15l5-4 4 3 3-2 4 3"/></svg>
+          Fond
+        </button>
+        <button class="outil" data-outil="ecriture" type="button">
+          <svg viewBox="0 0 24 24"><path d="M5 19l3.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M14 6.5l3 3"/><path d="M13 20h7"/></svg>
+          Écriture
+        </button>
+        <button class="outil" data-outil="humeur" type="button">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/><path d="M9 10h.01M15 10h.01"/></svg>
+          Humeur
+        </button>
+        <button class="outil" data-outil="amorce" type="button">
+          <svg viewBox="0 0 24 24"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17 7l1.4-1.4M19 12h2"/><path d="M9 17h6M10 20h4"/><path d="M8 13a4 4 0 1 1 8 0c0 1.3-.7 2.2-1.5 3h-5C8.7 15.2 8 14.3 8 13z"/></svg>
+          Idée
+        </button>
+      </div>
+    </section>
+
+    <!-- OUVERTURE D'ENVELOPPE (plein écran) -->
+    <section class="ecran ecran-plein" id="ecran-ouverture">
+      <div class="ouverture-fond"></div>
+      <button class="bouton-icone clair ouverture-fermer" id="ouverture-fermer" type="button" aria-label="Fermer">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <p class="ouverture-consigne" id="ouverture-consigne" aria-live="polite">Touche l'enveloppe</p>
+      <div class="ouverture-scene" id="ouverture-scene"></div>
+      <div class="ouverture-plateau" id="ouverture-plateau"></div>
+      <div class="ouverture-bas" id="ouverture-bas"></div>
+    </section>
+
+    <!-- ONBOARDING (plein écran) -->
+    <section class="ecran ecran-plein" id="ecran-onboarding">
+      <div class="ob-progression"><i id="ob-barre"></i></div>
+      <div class="ob-contenu" id="ob-contenu"></div>
+    </section>
+
+    <!-- NAVIGATION -->
+    <nav class="barre-nav" id="barre-nav">
+      <button class="nav actif" data-cible="accueil" type="button">
+        <svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a2 2 0 0 1-2 2h-3v-6H9v6H6a2 2 0 0 1-2-2z"/></svg>
+        <span>Accueil</span>
+      </button>
+      <button class="nav" data-cible="journal" type="button">
+        <svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/><path d="M9 8h6"/></svg>
+        <span>Journal</span>
+      </button>
+      <button class="nav" data-cible="collection" type="button">
+        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 13.5l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/></svg>
+        <span>Collection</span>
+      </button>
+      <button class="nav" data-cible="plus" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>
+        <span>Yori+</span>
+      </button>
+    </nav>
+
+    <!-- FEUILLE DU BAS -->
+    <div class="voile" id="voile"></div>
+    <div class="feuille" id="feuille" role="dialog" aria-modal="true" aria-label="Options">
+      <div class="feuille-poignee"></div>
+      <div id="feuille-contenu"></div>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+
+    <div class="portrait" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg>
+      <p>Yori est plus joli en portrait</p>
+      <small>Tourne ton téléphone pour continuer.</small>
+    </div>
+  </div>
+
+  <script src="data.js?v=14"></script>
+  <script src="app.js?v=14"></script>
+</body>
+</html>
