@@ -730,3 +730,45 @@ button.jour { border: 0; padding: 0; font: inherit; font-size: 11px; font-weight
   .ob-couleur .humeur::before { width: 9px; height: 9px; }
   .ob-bas .bouton { min-height: 46px; }
 }
+
+/* ---------- JOURNAL : partage ---------- */
+.grille-pages .item-page { display: block; width: 100%; text-align: left; }
+.item-pied { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
+.item-pied .quand { margin-top: 0; }
+.partager { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--encre-2); background: var(--carte); box-shadow: var(--ombre); flex: none; }
+.partager svg { width: 19px; height: 19px; }
+.apercu-page { display: grid; place-items: center; margin-bottom: 14px; }
+
+/* ---------- ACCUEIL : bonus, souvenir, récap ---------- */
+.carte-bonus { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 14px 16px; }
+.carte-bonus.dispo { background: linear-gradient(160deg, var(--sakura-clair), var(--env-2)); }
+.carte-bonus .mini-enveloppe { position: relative; width: 80px; height: 56px; flex: none; }
+/* l'enveloppe garde sa taille de dessin : on la centre et on la réduit avec « scale », l'animation gardant « transform » */
+.carte-bonus .mini-enveloppe .enveloppe { position: absolute; left: 50%; top: 50%; margin: -64px 0 0 -95px; scale: .4; animation: respire 3.2s ease-in-out infinite; }
+.points-semaine { display: flex; gap: 6px; flex: none; }
+.points-semaine i { width: 14px; height: 14px; border-radius: 50%; background: var(--papier-2); box-shadow: inset 0 0 0 1.5px var(--ligne); }
+.points-semaine i.plein { background: var(--sakura); box-shadow: none; }
+.souvenir .amorce { margin-top: 4px; }
+.carte-recap { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
+.carte-recap .fleche { width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--encre); color: var(--carte); display: grid; place-items: center; }
+.carte-recap .fleche svg { width: 18px; height: 18px; }
+
+/* ---------- RÉCAP ---------- */
+.recap-chiffres, .moi-chiffres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; margin: 12px 0 16px; }
+.moi-chiffres { margin: 0 0 16px; }
+.recap-chiffres b, .moi-chiffres b { display: block; font-family: var(--titre); font-variation-settings: 'SOFT' 100; font-weight: 600; font-size: 30px; color: var(--terracotta); line-height: 1.1; }
+.recap-chiffres span, .moi-chiffres span { font-size: 12.5px; font-weight: 700; color: var(--encre-2); }
+.barre-humeurs { display: flex; height: 16px; border-radius: 8px; overflow: hidden; margin-bottom: 4px; }
+.barre-humeurs i { display: block; min-width: 6px; }
+.recap-top { display: flex; gap: 12px; }
+.recap-top img { width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(60, 40, 20, .18)); }
+.recap-pages { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 10px; scrollbar-width: none; }
+.recap-pages button { flex: none; }
+
+/* ---------- COLLECTION ---------- */
+.terminee { font-style: normal; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--sakura-clair); color: var(--sakura-fonce); }
+
+/* ---------- MOI ---------- */
+.bientot .logo { display: flex; align-items: center; gap: 10px; font-family: var(--titre); font-variation-settings: 'SOFT' 100; font-weight: 700; font-size: 26px; margin-bottom: 8px; }
+.bientot .logo b { color: var(--terracotta); }
+.bientot .logo em { margin-left: auto; font-family: var(--texte); font-style: normal; font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: var(--sakura-clair); color: var(--sakura-fonce); }

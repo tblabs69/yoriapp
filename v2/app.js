@@ -43,6 +43,10 @@
     dernierTirage: [],
     pages: [],
     profil: profilInitial(),
+    bonus: { semaine: null, dispo: 0 },   // enveloppe bonus de la semaine
+    collectionsFinies: [],
+    cadeauxRecus: [],
+    cadeauEnAttente: null,
   });
   function profilInitial() {
     return { onboardingFini: false, etape: null, premiereOuverte: false, refuse: false, annee: null, mineure: false, pseudo: '', intention: null, rappel: null, consentHumeur: false };
@@ -51,6 +55,9 @@
   try { etat = Object.assign(etatInitial(), JSON.parse(localStorage.getItem(STOCKAGE)) || {}); }
   catch { etat = etatInitial(); }
   etat.profil = Object.assign(profilInitial(), etat.profil || {});
+  etat.bonus = Object.assign({ semaine: null, dispo: 0 }, etat.bonus || {});
+  etat.collectionsFinies = etat.collectionsFinies || [];
+  etat.cadeauxRecus = etat.cadeauxRecus || [];
   etat.pages = (etat.pages || []).filter(p => (p.texte || '').trim() || (p.stickers || []).length || p.humeur);
   // Un visuel retiré du catalogue ne doit rien casser : on nettoie ce qui y fait encore référence.
   (() => {
@@ -255,6 +262,11 @@
     if (page) $('.vignette-cadre', zonePage).appendChild(rendrePage(page, 74));
     $('#btn-page-jour').addEventListener('click', () => ouvrirEditeur(aujourdhui()));
 
+    verifierBonusSemaine();
+    rendreBonus();
+    rendreRecapAccueil();
+    rendreSouvenir();
+
     rendreMois();
   }
 
@@ -343,14 +355,14 @@
     }
     return res.sort((a, b) => ORDRE_RARETE[a.rarete] - ORDRE_RARETE[b.rarete]); // le meilleur en dernier
   }
-  function appliquerTirage(res) {
+  function appliquerTirage(res, bonus) {
     res.forEach(t => {
       const cle = t.type === 'sticker' ? 'stickers' : 'fonds';
       etat[cle][t.id] = (etat[cle][t.id] || 0) + 1;
       etat.petales += t.petales;
     });
-    etat.derniereEnveloppe = aujourdhui();
-    etat.dernierTirage = res;
+    if (bonus) etat.bonus.dispo = Math.max(0, etat.bonus.dispo - 1);
+    else { etat.derniereEnveloppe = aujourdhui(); etat.dernierTirage = res; }
     sauver();
   }
 
@@ -373,9 +385,10 @@
   function lancerOuverture(options = {}) {
     const res = options.premiere ? tirerPremiere() : tirer();
     if (options.premiere) { etat.profil.premiereOuverte = true; }
-    appliquerTirage(res); // acquis même si on ferme en cours de route
+    appliquerTirage(res, options.bonus); // acquis même si on ferme en cours de route
+    const collectionsFinies = verifierCollections();
     res.forEach(t => { const i = new Image(); i.src = t.type === 'fond' ? imgFond(t.id) : imgSticker(t.id); });
-    ouverture = { res, index: 0, phase: 'enveloppe', onboarding: !!options.onboarding };
+    ouverture = { res, index: 0, phase: 'enveloppe', onboarding: !!options.onboarding, collections: collectionsFinies };
     $('#ouverture-fermer').hidden = !!options.onboarding;
 
     const ecran = $('#ecran-ouverture');
@@ -384,7 +397,7 @@
     $('#ouverture-plateau').innerHTML = res.map(() => '<div class="emplacement"></div>').join('');
     $('#ouverture-bas').innerHTML = `<button class="lien" id="btn-chances-ouv" type="button">Voir les chances</button>`;
     $('#btn-chances-ouv').addEventListener('click', montrerChances);
-    consigne('Touche l’enveloppe', options.premiere ? `${D.cartesParEnveloppe} cartes, dont une rare offerte` : `${D.cartesParEnveloppe} cartes à l'intérieur`);
+    consigne(options.bonus ? 'Ton enveloppe bonus' : 'Touche l’enveloppe', options.premiere ? `${D.cartesParEnveloppe} cartes, dont une rare offerte` : `${D.cartesParEnveloppe} cartes à l'intérieur`);
     aller('ouverture');
 
     const env = $('#ouverture-scene .enveloppe');
@@ -562,7 +575,8 @@
           <span class="etiquette ${t.rarete}" style="--c:${RARETES[t.rarete].couleur};font-size:10px">${RARETES[t.rarete].nom}</span>
         </div>`;
       }).join('')}</div>
-      ${petales ? `<div class="petales-gagnes">${PETALE} +${petales} pétales avec tes doublons</div>` : ''}`;
+      ${petales ? `<div class="petales-gagnes">${PETALE} +${petales} pétales avec tes doublons</div>` : ''}
+      ${ouverture.collections.map(n => `<div class="petales-gagnes">${PETALE} Collection ${n} terminée ! +${PETALES_COLLECTION} pétales</div>`).join('')}`;
     $('#ouverture-scene').appendChild(bilan);
     if (ouverture.onboarding) {
       $('#ouverture-bas').innerHTML = '<button class="bouton terracotta plein" id="btn-suite-ob" type="button">Écrire ma première page</button>';
@@ -893,7 +907,9 @@
     }
     sauver();
     edition = null;
+    const bonus = verifierBonusSemaine();
     aller(versJournal ? 'journal' : 'accueil');
+    if (bonus) setTimeout(() => toast('3 pages cette semaine : une enveloppe bonus t’attend'), 700);
   }
   $('#editeur-retour').addEventListener('click', () => quitterEditeur(false));
   $('#editeur-fini').addEventListener('click', () => {
@@ -906,9 +922,10 @@
       onboarding.apresPage();
       return;
     }
-    const vide = !edition.page.texte.trim() && !edition.page.stickers.length && !edition.page.humeur;
+    const page = edition.page;
+    const vide = !page.texte.trim() && !page.stickers.length && !page.humeur;
     quitterEditeur(!vide);
-    if (!vide) toast('Page rangée dans ton journal');
+    if (!vide) feuillePageRangee(page);
   });
 
   $$('.outil').forEach(b => b.addEventListener('click', () => {
@@ -1007,6 +1024,8 @@
   }
 
   /* ---------- JOURNAL ---------- */
+  const ICONE_PARTAGE = '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>';
+  $('#journal-recap').addEventListener('click', () => { const d = new Date(); feuilleRecap(d.getFullYear(), d.getMonth()); });
   function rendreJournal() {
     const pages = [...etat.pages].sort((a, b) => b.date.localeCompare(a.date));
     $('#journal-compte').textContent = pages.length ? `${pages.length} page${pages.length > 1 ? 's' : ''}` : 'Ton journal';
@@ -1026,15 +1045,20 @@
     const colonnes = getComputedStyle(g).gridTemplateColumns.split(' ').length || 2;
     const largeur = Math.floor(((g.clientWidth || 350) - 14 * (colonnes - 1)) / colonnes);
     pages.forEach(p => {
-      const item = document.createElement('button');
-      item.type = 'button';
+      const quand = p.date === aujourdhui() ? 'Aujourd’hui' : dateCourte(p.date);
+      const item = document.createElement('div');
       item.className = 'item';
-      item.appendChild(rendrePage(p, largeur));
-      const q = document.createElement('div');
-      q.className = 'quand';
-      q.textContent = p.date === aujourdhui() ? 'Aujourd’hui' : dateCourte(p.date);
-      item.appendChild(q);
-      item.addEventListener('click', () => ouvrirEditeur(p.date));
+      const ouvrir = document.createElement('button');
+      ouvrir.type = 'button';
+      ouvrir.className = 'item-page';
+      ouvrir.setAttribute('aria-label', `Ouvrir la page du ${dateLongue(p.date)}`);
+      ouvrir.appendChild(rendrePage(p, largeur));
+      ouvrir.addEventListener('click', () => ouvrirEditeur(p.date));
+      const pied = document.createElement('div');
+      pied.className = 'item-pied';
+      pied.innerHTML = `<span class="quand">${quand}</span><button type="button" class="partager" aria-label="Partager la page du ${dateLongue(p.date)}">${ICONE_PARTAGE}</button>`;
+      $('.partager', pied).addEventListener('click', () => partagerPage(p));
+      item.append(ouvrir, pied);
       g.appendChild(item);
     });
   }
@@ -1077,7 +1101,7 @@
         const items = D.stickers.filter(s => s.collection === c.id).sort((a, b) => ORDRE_RARETE[a.rarete] - ORDRE_RARETE[b.rarete]);
         const eus = items.filter(s => etat.stickers[s.id]).length;
         return `<div class="serie">
-          <div class="serie-entete"><div><h2 class="titre-2">${c.nom}</h2><p class="discret">${c.sousTitre}</p></div><span class="serie-compte">${eus} / ${items.length}</span></div>
+          <div class="serie-entete"><div><h2 class="titre-2">${c.nom}</h2><p class="discret">${c.sousTitre}</p></div><span class="serie-compte">${eus === items.length ? '<em class="terminee">Terminée</em>' : `${eus} / ${items.length}`}</span></div>
           <div class="progression"><i style="width:${eus / items.length * 100}%"></i></div>
           <div class="grille-collection">${items.map(s => caseHTML(s, 'sticker')).join('')}</div></div>`;
       }).join('');
@@ -1103,7 +1127,8 @@
         <h3 style="margin-top:6px">${n ? x.nom : 'Pas encore dans ta collection'}</h3>
         <p class="discret">${n ? (n > 1 ? `Tu l'as en ${n} exemplaires.` : 'Dans ta collection.') : `Il peut tomber dans ton enveloppe. Sinon, tu peux le prendre avec tes pétales.`}</p>
         <div class="actions">
-          ${n ? `<button class="bouton terracotta plein" id="d-utiliser" type="button">${type === 'fond' ? 'Mettre en fond de ma page' : 'Coller dans ma page'}</button>`
+          ${n ? `<button class="bouton terracotta plein" id="d-utiliser" type="button">${type === 'fond' ? 'Mettre en fond de ma page' : 'Coller dans ma page'}</button>
+                 ${n > 1 ? '<button class="bouton contour plein" id="d-offrir" type="button">Offrir un exemplaire à une amie</button>' : ''}`
               : `<button class="bouton plein" id="d-echanger" type="button" ${etat.petales < cout ? 'disabled' : ''}>Choisir pour ${cout} pétales</button>
                  <p class="discret" style="font-size:13px">Tu as ${etat.petales} pétales.</p>`}
         </div></div>`, el => {
@@ -1114,6 +1139,8 @@
           edition.page.fond = id; monterPageEditeur(); modifie();
         } else ouvrirEditeur(aujourdhui(), id);
       });
+      const off = $('#d-offrir', el);
+      if (off) off.addEventListener('click', () => offrir(type, id));
       const ech = $('#d-echanger', el);
       if (ech) ech.addEventListener('click', () => {
         const dejaLa = type === 'sticker' ? etat.stickers[id] : etat.fonds[id];
@@ -1125,55 +1152,545 @@
         fermerFeuille();
         rendreCollection();
         toast(`${x.nom} rejoint ta collection`);
+        setTimeout(() => annoncerCollections(verifierCollections()), 2400);
       });
     });
   }
 
-  /* ---------- YORI+ ---------- */
-  let formule = 'an';
-  // opts.conteneur : où afficher (écran Yori+ par défaut) ; opts.fin : appelé à la sortie (onboarding)
-  function rendrePlus(opts = {}) {
-    const coll = D.collections.find(c => c.id === 'emotions');
-    const items = D.stickers.filter(s => s.collection === coll.id);
-    const z = opts.conteneur || $('#plus-contenu');
-    const enOnboarding = !!opts.fin;
+  /* ---------- PARTAGE EN IMAGE ---------- */
+  const chargerImage = src => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+
+  // Découpe un texte en lignes comme le ferait la page (retours à la ligne, mots trop longs).
+  function lignesTexte(ctx, texte, largeur) {
+    const lignes = [];
+    String(texte || '').split('\n').forEach(par => {
+      if (!par) { lignes.push(''); return; }
+      let ligne = '';
+      par.split(/(\s+)/).forEach(mot => {
+        if (ctx.measureText(ligne + mot).width <= largeur) { ligne += mot; return; }
+        if (ligne.trim()) lignes.push(ligne.trimEnd());
+        ligne = mot.trimStart();
+        while (ligne.length > 1 && ctx.measureText(ligne).width > largeur) {
+          let k = ligne.length - 1;
+          while (k > 1 && ctx.measureText(ligne.slice(0, k)).width > largeur) k--;
+          lignes.push(ligne.slice(0, k));
+          ligne = ligne.slice(k);
+        }
+      });
+      lignes.push(ligne.trimEnd());
+    });
+    return lignes;
+  }
+
+  function rectArrondi(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  // Les masking tapes sont dessinés en CSS dans l'app : on les redessine ici pour l'image.
+  function dessinerWashi(ctx, id, w, h, pw) {
+    const u = pw * 0.028;
+    const zig = [[0, 0], [1, 0], [.97, .14], [1, .28], [.97, .42], [1, .57], [.97, .71], [1, .86], [.98, 1], [0, 1], [.03, .86], [0, .71], [.03, .57], [0, .42], [.03, .28], [0, .14]];
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    zig.forEach(([x, y], i) => (i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h)));
+    ctx.closePath();
+    ctx.clip();
+    const fond = c => { ctx.fillStyle = c; ctx.fillRect(0, 0, w, h); };
+    if (id === 'rayures') {
+      fond('#FBE2E7'); ctx.strokeStyle = '#F2AEBC'; ctx.lineWidth = u;
+      for (let x = -h; x < w + h; x += u * 2 * 1.414) { ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x + h, 0); ctx.stroke(); }
+    } else if (id === 'pois') {
+      fond('#F1D27E'); ctx.fillStyle = '#FFFDF8';
+      for (let x = u * .8; x < w; x += u * 1.6) for (let y = u * .8; y < h; y += u * 1.6) { ctx.beginPath(); ctx.arc(x, y, u * .32, 0, 7); ctx.fill(); }
+    } else if (id === 'carreaux') {
+      fond('#EEF4FA'); ctx.fillStyle = 'rgba(104, 154, 200, .45)';
+      for (let x = 0; x < w; x += u * 1.6) ctx.fillRect(x, 0, u * .8, h);
+      for (let y = 0; y < h; y += u * 1.6) ctx.fillRect(0, y, w, u * .8);
+    } else if (id === 'kraft') {
+      const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#C9A47C'); g.addColorStop(1, '#BF9870'); fond(g);
+      ctx.fillStyle = 'rgba(255, 255, 255, .08)';
+      for (let x = 0; x < w; x += u * .5) ctx.fillRect(x, 0, 1.5, h);
+    } else if (id === 'menthe') {
+      fond('#A9D8C2'); ctx.fillStyle = 'rgba(255, 255, 255, .65)';
+      for (let y = u * .7; y < h; y += u) ctx.fillRect(0, y, w, u * .3);
+    } else {
+      fond('#34406A');
+      for (let x = 0, i = 0; x < w; x += u, i++) for (let y = (i % 2) * u; y < h; y += u * 2) {
+        ctx.fillStyle = i % 2 ? '#FFFFFF' : '#F4D27A';
+        ctx.beginPath(); ctx.arc(x, y, u * (i % 2 ? .1 : .16), 0, 7); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Dessine une page de journal dans une image, à l'identique de ce qu'on voit dans l'app.
+  async function imageDePage(page, W = 1080, signature = true) {
+    const H = Math.round(W * 16 / 9);
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const f = fond(page.fond) || D.fonds[0];
+    const pol = D.polices.find(p => p.id === page.police) || D.polices[0];
+    const enc = D.encres.find(e => e.id === page.encre);
+    const couleur = enc ? enc.couleur : (f.sombre ? '#F7EFE4' : '#2F2721');
+    if (document.fonts) {
+      await Promise.all([`600 40px ${pol.famille}`, `500 40px ${pol.famille}`, "800 30px 'Nunito'", "700 30px 'Fraunces'"].map(x => document.fonts.load(x))).catch(() => {});
+    }
+    const bg = await chargerImage(imgFond(f.id));
+    const k = Math.max(W / bg.width, H / bg.height);
+    ctx.drawImage(bg, (W - bg.width * k) / 2, (H - bg.height * k) / 2, bg.width * k, bg.height * k);
+
+    ctx.fillStyle = couleur;
+    ctx.textBaseline = 'top';
+    ctx.font = `600 ${W * 0.085 * pol.taille}px ${pol.famille}`;
+    ctx.fillText(dateLongue(page.date), W * 0.07, H * 0.045);
+
+    const taille = W * 0.068 * pol.taille * (page.taille || 1) * (page.fit || 1);
+    ctx.font = `500 ${taille}px ${pol.famille}`;
+    const hl = taille * 1.3, bas = H * 0.89;
+    let y = H * 0.13;
+    for (const l of lignesTexte(ctx, page.texte, W * 0.86)) {
+      if (y + hl > bas + 2) break;
+      ctx.fillText(l, W * 0.07, y + (hl - taille) / 2);
+      y += hl;
+    }
+
+    const hum = humeur(page.humeur);
+    if (hum) {
+      const fs = W * 0.038;
+      ctx.font = `800 ${fs}px 'Nunito', sans-serif`;
+      const tw = ctx.measureText(hum.nom).width, padX = fs * 0.8, pastille = fs * 0.75, ecart = fs * 0.35;
+      const bw = padX * 2 + pastille + ecart + tw, bh = fs * 2.2, bx = W * 0.06, by = H * (1 - 0.034) - bh;
+      ctx.fillStyle = 'rgba(255, 251, 244, .82)'; rectArrondi(ctx, bx, by, bw, bh, bh / 2); ctx.fill();
+      ctx.fillStyle = hum.couleur; ctx.beginPath(); ctx.arc(bx + padX + pastille / 2, by + bh / 2, pastille / 2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#2F2721'; ctx.textBaseline = 'middle'; ctx.fillText(hum.nom, bx + padX + pastille + ecart, by + bh / 2 + fs * 0.04);
+      ctx.textBaseline = 'top';
+    }
+
+    for (const s of page.stickers) {
+      ctx.save();
+      ctx.translate(s.x * W, s.y * H);
+      ctx.rotate(s.r * Math.PI / 180);
+      ctx.scale(s.s, s.s);
+      if (estWashi(s.id)) {
+        const w = W * 0.5, h = W * 0.1;
+        ctx.translate(-w / 2, -h / 2);
+        dessinerWashi(ctx, s.id.replace('washi:', ''), w, h, W);
+      } else {
+        const im = await chargerImage(imgSticker(s.id)).catch(() => null);
+        if (im) {
+          const w = W * 0.32, h = w * im.height / im.width;
+          ctx.shadowColor = 'rgba(40, 25, 15, .28)'; ctx.shadowBlur = W * 0.012; ctx.shadowOffsetY = W * 0.008;
+          ctx.drawImage(im, -w / 2, -h / 2, w, h);
+        }
+      }
+      ctx.restore();
+    }
+
+    if (signature) {
+      ctx.font = `700 ${W * 0.034}px 'Fraunces', serif`;
+      ctx.fillStyle = f.sombre ? 'rgba(247, 239, 228, .6)' : 'rgba(47, 39, 33, .45)';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+      ctx.fillText('Yori', W * 0.95, H * 0.978);
+    }
+    return c;
+  }
+
+  // Partage natif quand le téléphone le permet, sinon l'image est enregistrée.
+  async function partagerCanvas(canvas, nomFichier, texte) {
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    const fichier = new File([blob], nomFichier, { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+        await navigator.share({ files: [fichier], title: 'Yori', text: texte });
+        return 'partage';
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return 'annule';
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = nomFichier;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return 'enregistre';
+  }
+
+  async function partagerPage(page) {
+    toast('Ton image se prépare…');
+    try {
+      const c = await imageDePage(page);
+      const r = await partagerCanvas(c, `yori-${page.date}.png`, 'Ma page du jour');
+      if (r === 'enregistre') toast('Image enregistrée');
+    } catch {
+      toast('Un petit souci, réessaie dans un instant');
+    }
+  }
+
+  function feuillePageRangee(page) {
+    ouvrirFeuille(`<div class="detail">
+        <div class="apercu-page" id="apercu-page"></div>
+        <h3>Page rangée dans ton journal</h3>
+        <p class="discret">Envie de la montrer ? Tu peux la partager en image.</p>
+        <div class="actions">
+          <button class="bouton terracotta plein" id="pr-partager" type="button">Partager en image</button>
+          <button class="lien" id="pr-fermer" type="button">Plus tard</button>
+        </div></div>`, el => {
+      $('#apercu-page', el).appendChild(rendrePage(page, 150));
+      $('#pr-partager', el).addEventListener('click', () => partagerPage(page));
+      $('#pr-fermer', el).addEventListener('click', fermerFeuille);
+    });
+  }
+
+  /* ---------- SOUVENIRS ---------- */
+  const jourDecale = (mois, jours) => { const d = new Date(); return isoDe(new Date(d.getFullYear(), d.getMonth() - mois, d.getDate() - jours)); };
+  const pageDu = iso => etat.pages.find(p => p.date === iso);
+
+  function souvenirDuJour() {
+    for (const [mois, titre] of [[12, 'Il y a un an'], [6, 'Il y a six mois'], [3, 'Il y a trois mois'], [1, 'Il y a un mois']]) {
+      const p = pageDu(jourDecale(mois, 0));
+      if (p) return { page: p, titre };
+    }
+    const p7 = pageDu(jourDecale(0, 7));
+    if (p7) return { page: p7, titre: 'Il y a une semaine' };
+    const limite = jourDecale(0, 14);
+    const anciennes = etat.pages.filter(p => p.date <= limite);
+    if (!anciennes.length) return null;
+    return { page: anciennes[hachage(aujourdhui()) % anciennes.length], titre: 'Un souvenir' }; // la même toute la journée
+  }
+
+  function rendreSouvenir() {
+    const z = $('#accueil-souvenir');
+    const s = souvenirDuJour();
+    if (!s) { z.innerHTML = ''; return; }
+    const extrait = s.page.texte.trim().replace(/\s+/g, ' ');
     z.innerHTML = `
-      ${enOnboarding ? '<div class="plus-fermer"><button class="lien" id="plus-plus-tard" type="button">Plus tard</button></div>' : ''}
-      <div class="plus-hero">
-        <div class="logo">${sceau(46)}<span>Yori<b>+</b></span></div>
-        <p>Tu sais exactement ce que tu reçois, sans hasard.</p>
-      </div>
-      <div class="promesse">
-        <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
-        <span>L'enveloppe du jour reste offerte à tout le monde, avec les mêmes chances pour chacun.</span>
-      </div>
-      <div class="carte pack">
-        <p class="surtitre">Collection du mois</p>
-        <h2 class="titre-2">${coll.nom}, en entier</h2>
-        <p class="discret">Les ${items.length} stickers, légendaires compris. Tu vois tout avant de t'abonner.</p>
-        <div class="apercu">${items.map(s => `<img src="${imgSticker(s.id)}" alt="" loading="lazy">`).join('')}</div>
-      </div>
-      <div class="carte">
-        <ul class="avantages">
-          <li><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 15l4-3 4 3 3-2 5 4"/></svg><div><b>Les fonds qui vont avec</b><span>4 papiers assortis à la collection du mois.</span></div></li>
-          <li><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></svg><div><b>Tes pages en HD</b><span>Pour les imprimer ou les mettre en fond d'écran.</span></div></li>
-        </ul>
-      </div>
-      ${etat.plus ? `
-        <div class="carte" style="text-align:center">
-          <h2 class="titre-2">Tu es Yori+</h2>
-          <p class="discret">La collection ${coll.nom} est dans ta collection.</p>
-          <button class="lien" id="plus-stop" type="button" style="margin-top:8px">Démo : arrêter Yori+</button>
-        </div>` : `
-        <div class="tarifs">
-          <button type="button" class="tarif${formule === 'mois' ? ' actif' : ''}" data-f="mois"><span class="discret">Mensuel</span><div class="prix">3,99 €</div><span class="discret">par mois</span></button>
-          <button type="button" class="tarif${formule === 'an' ? ' actif' : ''}" data-f="an"><span class="bulle">−37 %</span><span class="discret">Annuel</span><div class="prix">29,99 €</div><span class="discret">soit 2,50 €/mois</span></button>
+      <button class="carte page-du-jour souvenir" id="btn-souvenir" type="button">
+        <div class="vignette-cadre"></div>
+        <div>
+          <p class="surtitre">${s.titre}</p>
+          <h2 class="titre-2" style="font-size:18px">${dateLongue(s.page.date)}</h2>
+          ${extrait ? `<p class="amorce" style="font-size:19px">${echappe(extrait.slice(0, 54))}${extrait.length > 54 ? '…' : ''}</p>` : ''}
         </div>
-        <button class="bouton terracotta plein" id="plus-go" type="button">Essayer 7 jours gratuitement</button>
-        <p class="conditions">7 jours offerts, puis ${formule === 'an' ? '29,99 € par an' : '3,99 € par mois'}, renouvelé automatiquement. Sans engagement : tu peux résilier à tout moment dans les réglages de ton téléphone, jusqu'à 24 h avant la fin de l'essai.</p>
-        <p class="note-demo">Prototype : aucun paiement, l'activation est simulée.</p>`}
-      ${enOnboarding ? '<div class="reglages"><button class="lien" id="plus-plus-tard-2" type="button">Continuer sans Yori+</button></div>' : `
-      <div class="carte reglages-carte">
+      </button>`;
+    $('.vignette-cadre', z).appendChild(rendrePage(s.page, 74));
+    $('#btn-souvenir').addEventListener('click', () => ouvrirEditeur(s.page.date));
+  }
+
+  /* ---------- RÉCAP DU MOIS ---------- */
+  function statsMois(an, mois) {
+    const pages = etat.pages.filter(p => { const d = dateDe(p.date); return d.getFullYear() === an && d.getMonth() === mois; })
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const mots = pages.reduce((n, p) => n + (p.texte.trim() ? p.texte.trim().split(/\s+/).length : 0), 0);
+    const humeurs = {}, stickers = {};
+    pages.forEach(p => {
+      if (p.humeur) humeurs[p.humeur] = (humeurs[p.humeur] || 0) + 1;
+      p.stickers.forEach(s => { if (!estWashi(s.id)) stickers[s.id] = (stickers[s.id] || 0) + 1; });
+    });
+    const top = Object.entries(stickers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
+    const nom = new Date(an, mois, 1).toLocaleDateString('fr-FR', { month: 'long' });
+    return { an, mois, nom, pages, mots, humeurs, top };
+  }
+  const barreHumeurs = st => {
+    const total = Object.values(st.humeurs).reduce((a, b) => a + b, 0);
+    if (!total) return '';
+    return `<div class="barre-humeurs">${D.humeurs.filter(h => st.humeurs[h.id]).map(h => `<i style="flex:${st.humeurs[h.id]};background:${h.couleur}" title="${h.nom}"></i>`).join('')}</div>
+      <div class="legende-humeurs">${D.humeurs.filter(h => st.humeurs[h.id]).map(h => `<span style="--c:${h.couleur}">${h.nom} · ${st.humeurs[h.id]}</span>`).join('')}</div>`;
+  };
+
+  function feuilleRecap(an, mois) {
+    const st = statsMois(an, mois);
+    if (!st.pages.length) { toast('Écris une première page pour voir ton récap'); return; }
+    ouvrirFeuille(`<div class="recap">
+        <p class="surtitre">Ton récap</p>
+        <h3 style="text-transform:capitalize">${st.nom} ${st.an}</h3>
+        <div class="recap-chiffres">
+          <div><b>${st.pages.length}</b><span>page${st.pages.length > 1 ? 's' : ''}</span></div>
+          <div><b>${st.mots}</b><span>mot${st.mots > 1 ? 's' : ''}</span></div>
+          <div><b>${new Set(st.pages.flatMap(p => p.stickers.map(s => s.id))).size}</b><span>stickers différents</span></div>
+        </div>
+        ${barreHumeurs(st)}
+        ${st.top.length ? `<div class="titre-groupe">Tes stickers du mois</div>
+          <div class="recap-top">${st.top.map(id => `<img src="${imgSticker(id)}" alt="${echappe(sticker(id).nom)}">`).join('')}</div>` : ''}
+        <div class="titre-groupe">Tes pages</div>
+        <div class="recap-pages" id="recap-pages"></div>
+        <div class="actions" style="margin-top:18px">
+          <button class="bouton terracotta plein" id="recap-partager" type="button">Partager mon récap</button>
+        </div></div>`, el => {
+      const zone = $('#recap-pages', el);
+      st.pages.slice(-8).forEach(p => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('aria-label', `Ouvrir la page du ${dateLongue(p.date)}`);
+        b.appendChild(rendrePage(p, 70));
+        b.addEventListener('click', () => ouvrirEditeur(p.date));
+        zone.appendChild(b);
+      });
+      $('#recap-partager', el).addEventListener('click', () => partagerRecap(st));
+    });
+  }
+
+  async function partagerRecap(st) {
+    toast('Ton image se prépare…');
+    try {
+      const W = 1080, H = 1920;
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const ctx = c.getContext('2d');
+      if (document.fonts) await Promise.all(["700 60px 'Fraunces'", "800 40px 'Nunito'", "600 40px 'Nunito'"].map(x => document.fonts.load(x))).catch(() => {});
+      ctx.fillStyle = '#F5EEE3'; ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = 'center'; ctx.fillStyle = '#776A5B';
+      ctx.font = "800 34px 'Nunito', sans-serif";
+      ctx.fillText('MON MOIS DANS YORI', W / 2, 150);
+      ctx.fillStyle = '#2F2721';
+      ctx.font = "700 110px 'Fraunces', serif";
+      ctx.fillText(st.nom.charAt(0).toUpperCase() + st.nom.slice(1), W / 2, 280);
+
+      // chiffres
+      const chiffres = [[st.pages.length, st.pages.length > 1 ? 'pages' : 'page'], [st.mots, st.mots > 1 ? 'mots' : 'mot']];
+      chiffres.forEach(([n, l], i) => {
+        const x = W / 2 + (i ? 200 : -200);
+        ctx.fillStyle = '#B45B39'; ctx.font = "700 120px 'Fraunces', serif"; ctx.fillText(String(n), x, 480);
+        ctx.fillStyle = '#6E6157'; ctx.font = "800 36px 'Nunito', sans-serif"; ctx.fillText(l, x, 535);
+      });
+
+      // humeurs
+      let y = 610;
+      const total = Object.values(st.humeurs).reduce((a, b) => a + b, 0);
+      if (total) {
+        let x = 140; const larg = W - 280;
+        ctx.save(); rectArrondi(ctx, 140, y, larg, 44, 22); ctx.clip();
+        D.humeurs.filter(h => st.humeurs[h.id]).forEach(h => { const w = larg * st.humeurs[h.id] / total; ctx.fillStyle = h.couleur; ctx.fillRect(x, y, w + 1, 44); x += w; });
+        ctx.restore();
+        y += 110;
+      }
+
+      // pages (jusqu'à 3, les plus récentes)
+      const dernieres = st.pages.slice(-3);
+      const pw = 280, ph = Math.round(pw * 16 / 9), ecart = 36;
+      let x0 = (W - (dernieres.length * pw + (dernieres.length - 1) * ecart)) / 2;
+      for (let i = 0; i < dernieres.length; i++) {
+        const img = await imageDePage(dernieres[i], 540, false);
+        ctx.save();
+        ctx.translate(x0 + pw / 2, y + ph / 2 + 20);
+        ctx.rotate((i - (dernieres.length - 1) / 2) * 0.05);
+        ctx.shadowColor = 'rgba(60, 40, 20, .22)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 12;
+        rectArrondi(ctx, -pw / 2, -ph / 2, pw, ph, 18); ctx.fillStyle = '#FFFBF4'; ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.save(); rectArrondi(ctx, -pw / 2, -ph / 2, pw, ph, 18); ctx.clip(); ctx.drawImage(img, -pw / 2, -ph / 2, pw, ph); ctx.restore();
+        ctx.restore();
+        x0 += pw + ecart;
+      }
+      y += ph + 110;
+
+      // stickers du mois
+      if (st.top.length) {
+        ctx.fillStyle = '#776A5B'; ctx.font = "800 32px 'Nunito', sans-serif"; ctx.fillText('MES STICKERS DU MOIS', W / 2, y);
+        const taille = 190;
+        let xs = (W - st.top.length * taille - (st.top.length - 1) * 30) / 2;
+        for (const id of st.top) {
+          const im = await chargerImage(imgSticker(id)).catch(() => null);
+          if (im) { const k = Math.min(taille / im.width, taille / im.height); ctx.drawImage(im, xs + (taille - im.width * k) / 2, y + 40 + (taille - im.height * k) / 2, im.width * k, im.height * k); }
+          xs += taille + 30;
+        }
+      }
+      ctx.fillStyle = 'rgba(47, 39, 33, .5)'; ctx.font = "700 44px 'Fraunces', serif"; ctx.fillText('Yori', W / 2, H - 70);
+      const r = await partagerCanvas(c, `yori-recap-${st.an}-${String(st.mois + 1).padStart(2, '0')}.png`, `Mon mois de ${st.nom}`);
+      if (r === 'enregistre') toast('Image enregistrée');
+    } catch {
+      toast('Un petit souci, réessaie dans un instant');
+    }
+  }
+
+  // Sur l'accueil : le récap du mois passé apparaît pendant la première semaine du mois.
+  function rendreRecapAccueil() {
+    const z = $('#accueil-recap');
+    const d = new Date();
+    const prec = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+    const st = statsMois(prec.getFullYear(), prec.getMonth());
+    if (d.getDate() > 7 || !st.pages.length) { z.innerHTML = ''; return; }
+    z.innerHTML = `<button class="carte carte-recap" id="btn-recap-accueil" type="button">
+        <div><p class="surtitre">Ton récap est prêt</p>
+        <h2 class="titre-2" style="text-transform:capitalize">${st.nom}</h2>
+        <p class="discret">${st.pages.length} page${st.pages.length > 1 ? 's' : ''}, ${st.mots} mot${st.mots > 1 ? 's' : ''}</p></div>
+        <span class="fleche">${FLECHE}</span></button>`;
+    $('#btn-recap-accueil').addEventListener('click', () => feuilleRecap(st.an, st.mois));
+  }
+
+  /* ---------- ENVELOPPE BONUS DE LA SEMAINE ---------- */
+  // 3 pages dans la semaine = une enveloppe bonus. Rien ne se perd si on écrit moins.
+  const PAGES_POUR_BONUS = 3;
+  function lundiDe(d = new Date()) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)); return isoDe(x); }
+  function pagesCetteSemaine() {
+    const debut = lundiDe(), fin = isoDe(new Date(dateDe(debut).getFullYear(), dateDe(debut).getMonth(), dateDe(debut).getDate() + 6));
+    return etat.pages.filter(p => p.date >= debut && p.date <= fin && (p.texte.trim() || p.stickers.length)).length;
+  }
+  function verifierBonusSemaine() {
+    if (pagesCetteSemaine() < PAGES_POUR_BONUS || etat.bonus.semaine === lundiDe()) return false;
+    etat.bonus.semaine = lundiDe();
+    etat.bonus.dispo++;
+    sauver();
+    return true;
+  }
+  function rendreBonus() {
+    const z = $('#accueil-bonus');
+    const n = Math.min(pagesCetteSemaine(), PAGES_POUR_BONUS);
+    if (etat.bonus.dispo > 0) {
+      z.innerHTML = `<button class="carte carte-bonus dispo" id="btn-bonus" type="button">
+          <div class="mini-enveloppe">${dessinEnveloppe()}</div>
+          <div><p class="surtitre">Cadeau de la semaine</p><h2 class="titre-2">Une enveloppe bonus t'attend</h2>
+          <p class="discret">Pour tes ${PAGES_POUR_BONUS} pages cette semaine.</p></div></button>`;
+      $('#btn-bonus').addEventListener('click', () => lancerOuverture({ bonus: true }));
+      return;
+    }
+    const gagnee = etat.bonus.semaine === lundiDe();
+    z.innerHTML = `<div class="carte carte-bonus">
+        <div class="points-semaine" aria-hidden="true">${[0, 1, 2].map(i => `<i class="${i < n ? 'plein' : ''}"></i>`).join('')}</div>
+        <p class="discret">${gagnee ? 'Enveloppe bonus de la semaine ouverte. La prochaine arrive lundi.'
+          : n === 0 ? `${PAGES_POUR_BONUS} pages cette semaine, et une enveloppe bonus est à toi.`
+          : `${n} page${n > 1 ? 's' : ''} cette semaine. Encore ${PAGES_POUR_BONUS - n} pour une enveloppe bonus.`}</p></div>`;
+  }
+
+  /* ---------- COLLECTION TERMINÉE ---------- */
+  const PETALES_COLLECTION = 100;
+  // Renvoie les collections qui viennent d'être terminées (et crédite la récompense une seule fois).
+  function verifierCollections() {
+    const nouvelles = [];
+    D.collections.forEach(c => {
+      if (etat.collectionsFinies.includes(c.id)) return;
+      if (D.stickers.filter(s => s.collection === c.id).every(s => etat.stickers[s.id])) {
+        etat.collectionsFinies.push(c.id);
+        etat.petales += PETALES_COLLECTION;
+        nouvelles.push(c.nom);
+      }
+    });
+    if (nouvelles.length) sauver();
+    return nouvelles;
+  }
+  const annoncerCollections = noms => noms.forEach((n, i) => setTimeout(() => toast(`Collection ${n} terminée ! +${PETALES_COLLECTION} pétales`), i * 2400));
+
+  /* ---------- OFFRIR UN DOUBLON ---------- */
+  // Le cadeau voyage dans le lien (pas de serveur dans ce prototype).
+  const versCode = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const depuisCode = c => { try { return JSON.parse(decodeURIComponent(escape(atob(c.replace(/-/g, '+').replace(/_/g, '/'))))); } catch { return null; } };
+
+  async function offrir(type, id) {
+    const cle = type === 'sticker' ? 'stickers' : 'fonds';
+    if ((etat[cle][id] || 0) < 2) return;
+    etat[cle][id]--;
+    sauver();
+    const code = versCode({ t: type === 'sticker' ? 's' : 'f', i: id, d: (etat.profil.pseudo || '').slice(0, 20), n: Math.random().toString(36).slice(2, 10) });
+    const url = `${location.origin}${location.pathname}?cadeau=${code}`;
+    const texte = 'Une petite enveloppe pour toi sur Yori';
+    fermerFeuille();
+    rendreCollection();
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Yori', text: texte, url }); toast('Enveloppe envoyée'); return; }
+    } catch (e) {
+      if (!(e && e.name === 'AbortError')) { /* on passe à la copie */ }
+    }
+    try { await navigator.clipboard.writeText(url); toast('Lien copié, envoie-le à ton amie'); }
+    catch { ouvrirFeuille(`<h3>Ton enveloppe est prête</h3><p class="discret">Copie ce lien et envoie-le à ton amie.</p><input class="champ" style="font-size:13px;height:48px" readonly value="${echappe(url)}">`); }
+  }
+
+  // À l'ouverture d'un lien cadeau : on le met de côté, puis on l'affiche dès que l'app est prête.
+  (() => {
+    const code = new URLSearchParams(location.search).get('cadeau');
+    if (!code) return;
+    const c = depuisCode(code);
+    try { history.replaceState(null, '', location.pathname); } catch { /* rien */ }
+    if (!c || !c.n) return;
+    const existe = c.t === 's' ? sticker(c.i) : fond(c.i);
+    if (!existe) return;
+    if (etat.cadeauxRecus.includes(c.n)) { etat.cadeauEnAttente = null; setTimeout(() => toast('Cette enveloppe est déjà dans ta collection'), 800); return; }
+    etat.cadeauEnAttente = c;
+    sauver();
+  })();
+
+  function montrerCadeau() {
+    const c = etat.cadeauEnAttente;
+    if (!c) return;
+    const type = c.t === 's' ? 'sticker' : 'fond';
+    const x = type === 'sticker' ? sticker(c.i) : fond(c.i);
+    if (!x) { etat.cadeauEnAttente = null; sauver(); return; }
+    const r = RARETES[x.rarete];
+    ouvrirFeuille(`<div class="detail">
+        <p class="surtitre">${c.d ? `${echappe(c.d)} t'envoie une enveloppe` : 'Une enveloppe pour toi'}</p>
+        <div class="grand${type === 'fond' ? ' fond' : ''}"><img src="${type === 'sticker' ? imgSticker(c.i) : imgFond(c.i)}" alt=""></div>
+        <span class="etiquette ${x.rarete}" style="--c:${r.couleur}">${r.nom} · ${type === 'fond' ? 'Fond' : 'Sticker'}</span>
+        <h3 style="margin-top:6px">${x.nom}</h3>
+        <div class="actions"><button class="bouton terracotta plein" id="cadeau-ok" type="button">Ranger dans ma collection</button></div>
+      </div>`, el => $('#cadeau-ok', el).addEventListener('click', () => {
+        const cle = type === 'sticker' ? 'stickers' : 'fonds';
+        etat[cle][c.i] = (etat[cle][c.i] || 0) + 1;
+        etat.cadeauxRecus.push(c.n);
+        etat.cadeauEnAttente = null;
+        sauver();
+        fermerFeuille();
+        toast(`${x.nom} rejoint ta collection`);
+        annoncerCollections(verifierCollections());
+        if (ecranCourant === 'collection') rendreCollection();
+      }));
+  }
+
+  /* ---------- DÉMO : PAGES D'EXEMPLE ---------- */
+  function creerPagesExemple() {
+    const textes = [
+      'Balade au marché avec maman, on a pris des fraises et des pivoines.',
+      'Révisions à la bibliothèque. J’ai enfin compris le chapitre trois !',
+      'Soirée film avec Inès. On a ri jusqu’aux larmes.',
+      'Premier matcha de la saison, sur le balcon, au soleil.',
+      'Journée tranquille. J’ai commencé un nouveau carnet de dessins.',
+      'Appel avec mamie, elle m’a raconté son voyage en train.',
+      'J’ai osé prendre la parole en cours. Petite victoire !',
+      'Pluie toute la journée, plaid et lecture. Parfait.',
+      'Pique-nique au parc, le ciel était rose en rentrant.',
+      'Concert ce soir. J’ai encore la musique dans la tête.',
+    ];
+    const decalages = [[1, 0], [0, 7], [0, 3], [0, 5], [0, 10], [0, 14], [0, 18], [0, 23], [1, 4], [1, 9]];
+    const stickersDispo = D.stickers.filter(s => s.rarete === 'commun').map(s => s.id);
+    const fondsDispo = ['coton', 'ligne', 'grid', 'aquarelle_creme', 'papier_dechire', 'carreaux_seyes'];
+    let ajoutees = 0;
+    decalages.forEach(([m, j], k) => {
+      const iso = jourDecale(m, j);
+      if (pageDu(iso)) return;
+      const choisis = [0, 1].map(i => stickersDispo[(hachage(iso) + i * 17) % stickersDispo.length]);
+      choisis.forEach(id => { etat.stickers[id] = etat.stickers[id] || 1; });
+      const f = fondsDispo[k % fondsDispo.length];
+      etat.fonds[f] = etat.fonds[f] || 1;
+      etat.pages.push({
+        date: iso, fond: f, texte: textes[k % textes.length], police: 'caveat', encre: null, taille: 1, fit: 1,
+        humeur: etat.profil.consentHumeur ? D.humeurs[k % 3].id : null,
+        stickers: choisis.map((id, i) => ({ uid: iso + i, id, x: i ? .72 : .28, y: i ? .78 : .64, s: .9, r: i ? 7 : -6 })),
+      });
+      ajoutees++;
+    });
+    sauver();
+    return ajoutees;
+  }
+
+  /* ---------- MOI (profil, réglages) ---------- */
+  function rendrePlus() {
+    const z = $('#plus-contenu');
+    const nbTresors = D.stickers.filter(s => etat.stickers[s.id]).length + D.fonds.filter(f => etat.fonds[f.id]).length;
+    z.innerHTML = `
+      <header class="entete">
+        <p class="surtitre">Mon espace</p>
+        <h1 class="titre">${etat.profil.pseudo ? echappe(etat.profil.pseudo) : 'Moi'}</h1>
+      </header>
+      <div class="carte moi-chiffres">
+        <div><b>${etat.pages.length}</b><span>page${etat.pages.length > 1 ? 's' : ''}</span></div>
+        <div><b>${nbTresors}</b><span>trésors</span></div>
+        <div><b>${etat.petales}</b><span>pétales</span></div>
+      </div>
+      <button class="carte carte-recap" id="moi-recap" type="button">
+        <div><p class="surtitre">Ce mois-ci</p><h2 class="titre-2">Voir mon récap</h2></div>
+        <span class="fleche">${FLECHE}</span>
+      </button>
+      <div class="carte reglages-carte" style="margin-top:0">
         <h2 class="titre-2">Réglages</h2>
         <div class="reglage">
           <span>Thème</span>
@@ -1192,38 +1709,40 @@
           <input type="checkbox" id="reglage-humeur" ${etat.profil.consentHumeur ? 'checked' : ''}>
         </label>
       </div>
+      <div class="carte bientot">
+        <div class="logo">${sceau(34)}<span>Yori<b>+</b></span><em>Bientôt</em></div>
+        <p class="discret">Yori reste gratuit, enveloppe du jour comprise. Plus tard, Yori+ ajoutera de quoi aller plus loin :</p>
+        <ul class="avantages">
+          <li><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg><div><b>Une collection signée chaque mois</b><span>Dessinée par une artiste, à voir en entier avant de choisir.</span></div></li>
+          <li><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 16l4.5-4 4 3.5 2.5-2 5 4"/></svg><div><b>Tes photos dans ton journal</b><span>En polaroïd ou en sticker.</span></div></li>
+          <li><svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5z"/><path d="M12 11v5M9.8 13.2L12 11l2.2 2.2"/></svg><div><b>Ton journal en sécurité</b><span>Sauvegarde et retrouvailles sur tous tes appareils.</span></div></li>
+          <li><svg viewBox="0 0 24 24"><path d="M6 4h9a3 3 0 0 1 3 3v13H9a3 3 0 0 1-3-3z"/><path d="M6 17a3 3 0 0 1 3-3h9"/></svg><div><b>Ton année en livre</b><span>Tes pages imprimées, à garder.</span></div></li>
+        </ul>
+      </div>
       <div class="reglages">
         <button class="lien" id="voir-chances" type="button">Voir les chances de l'enveloppe</button>
+        <button class="lien" id="demo-pages" type="button">Démo : ajouter des pages d'exemple</button>
         <button class="lien" id="revoir-accueil" type="button">Démo : revoir l'accueil</button>
         <button class="lien" id="reinit" type="button">Démo : tout réinitialiser</button>
-      </div>`}`;
-    $$('.tarif', z).forEach(b => b.addEventListener('click', () => { formule = b.dataset.f; rendrePlus(opts); }));
-    const go = $('#plus-go', z);
-    if (go) go.addEventListener('click', () => {
-      etat.plus = true;
-      items.forEach(s => { etat.stickers[s.id] = etat.stickers[s.id] || 1; });
-      sauver();
-      if (enOnboarding) { opts.fin(); toast(`Collection ${coll.nom} débloquée`); return; }
-      rendrePlus(opts);
-      toast(`Collection ${coll.nom} débloquée`);
-    });
-    const stop = $('#plus-stop', z);
-    if (stop) stop.addEventListener('click', () => { etat.plus = false; sauver(); rendrePlus(opts); });
-    if (enOnboarding) {
-      $('#plus-plus-tard', z).addEventListener('click', opts.fin);
-      $('#plus-plus-tard-2', z).addEventListener('click', opts.fin);
-      return;
-    }
+      </div>`;
+    const d = new Date();
+    $('#moi-recap', z).addEventListener('click', () => feuilleRecap(d.getFullYear(), d.getMonth()));
     $('#voir-chances', z).addEventListener('click', montrerChances);
     $$('[data-theme-choix]', z).forEach(b => b.addEventListener('click', () => {
       themeChoisi = b.dataset.themeChoix || null;
       try { if (themeChoisi) localStorage.setItem('yori.theme', themeChoisi); else localStorage.removeItem('yori.theme'); } catch { /* rien */ }
-      appliquerTheme(); rendrePlus(opts);
+      appliquerTheme(); rendrePlus();
     }));
-    $$('[data-rappel]', z).forEach(b => b.addEventListener('click', () => { etat.profil.rappel = b.dataset.rappel || null; sauver(); rendrePlus(opts); }));
+    $$('[data-rappel]', z).forEach(b => b.addEventListener('click', () => { etat.profil.rappel = b.dataset.rappel || null; sauver(); rendrePlus(); }));
     $('#reglage-humeur', z).addEventListener('change', e => {
       definirConsentHumeur(e.target.checked);
       toast(e.target.checked ? 'Tes humeurs seront gardées' : 'Humeurs effacées');
+    });
+    $('#demo-pages', z).addEventListener('click', () => {
+      const n = creerPagesExemple();
+      verifierBonusSemaine();
+      rendrePlus();
+      toast(n ? `${n} pages d'exemple ajoutées` : 'Les pages d’exemple sont déjà là');
     });
     $('#revoir-accueil', z).addEventListener('click', () => { Object.assign(etat.profil, { onboardingFini: false, etape: null, premiereOuverte: false }); sauver(); onboarding.demarrer(); });
     $('#reinit', z).addEventListener('click', () => {
@@ -1301,7 +1820,7 @@
 
   /* ---------- ONBOARDING ---------- */
   const onboarding = (() => {
-    const ETAPES = ['accueil', 'age', 'pseudo', 'concept', 'intention', 'celebration', 'rappel', 'plus'];
+    const ETAPES = ['accueil', 'age', 'pseudo', 'concept', 'intention', 'celebration', 'rappel'];
     const INTENTIONS = [
       { id: 'souvenir', nom: 'Garder un souvenir', sticker: 'porte_torii', amorce: 'Un moment que je veux garder :' },
       { id: 'confier', nom: 'Me confier', sticker: 'amour', amorce: 'Ce que j’ai envie de raconter aujourd’hui :' },
@@ -1506,15 +2025,12 @@
           $('#ob-oui', z).addEventListener('click', async () => {
             etat.profil.rappel = choix; sauver();
             try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch { /* rien */ }
-            etapes.plus();
+            terminer();
           });
-          $('#ob-non', z).addEventListener('click', () => { etat.profil.rappel = null; sauver(); etapes.plus(); });
+          $('#ob-non', z).addEventListener('click', () => { etat.profil.rappel = null; sauver(); terminer(); });
         });
       },
 
-      plus() {
-        afficher('plus', '<div class="ob-plus" id="ob-plus"></div>', z => rendrePlus({ conteneur: $('#ob-plus', z), fin: terminer }));
-      },
     };
 
     function terminer() {
@@ -1522,13 +2038,15 @@
       sauver();
       aller('accueil');
       toast(etat.profil.pseudo ? `Bienvenue ${etat.profil.pseudo} !` : 'Bienvenue sur Yori !');
+      setTimeout(montrerCadeau, 1600); // si elle est arrivée par un lien cadeau
     }
 
     return {
       demarrer(reprendre) {
         tirage = null;
         if (etat.profil.refuse) { etapes.tropJeune(); return; }
-        const e = reprendre ? etat.profil.etape : null;
+        let e = reprendre ? etat.profil.etape : null;
+        if (e === 'plus') e = 'rappel'; // ancienne étape, retirée
         if (!e || e === 'accueil' || !etapes[e]) { etat.profil.etape = null; etapes.accueil(); return; }
         if (e === 'intention') { etapes.intention(etat.dernierTirage); return; }
         etapes[e]();
@@ -1558,6 +2076,6 @@
   }
 
   /* ---------- DÉMARRAGE ---------- */
-  if (etat.profil.onboardingFini) aller('accueil');
+  if (etat.profil.onboardingFini) { aller('accueil'); setTimeout(montrerCadeau, 500); }
   else onboarding.demarrer(true);
 })();

@@ -8,8 +8,8 @@
   <link rel="preload" href="polices/caveat.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="polices/fraunces.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="polices/nunito.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="polices.css?v=16">
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="polices.css?v=19">
+  <link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body>
   <div class="app" id="app">
@@ -24,15 +24,21 @@
         <button class="bouton-icone" id="btn-theme" type="button" aria-label="Changer de thème"></button>
       </header>
       <div id="accueil-enveloppe"></div>
+      <div id="accueil-bonus"></div>
       <div id="accueil-page"></div>
+      <div id="accueil-recap"></div>
+      <div id="accueil-souvenir"></div>
       <div id="accueil-mois"></div>
     </section>
 
     <!-- JOURNAL -->
     <section class="ecran" id="ecran-journal" data-nav="journal">
-      <header class="entete">
-        <p class="surtitre" id="journal-compte"></p>
-        <h1 class="titre">Mon journal</h1>
+      <header class="entete entete-ligne">
+        <div>
+          <p class="surtitre" id="journal-compte"></p>
+          <h1 class="titre">Mon journal</h1>
+        </div>
+        <button class="bouton contour petit" id="journal-recap" type="button">Récap</button>
       </header>
       <div id="journal-grille" class="grille-pages"></div>
     </section>
@@ -134,8 +140,8 @@
         <span>Collection</span>
       </button>
       <button class="nav" data-cible="plus" type="button">
-        <svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>
-        <span>Yori+</span>
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+        <span>Moi</span>
       </button>
     </nav>
 
@@ -155,7 +161,7 @@
     </div>
   </div>
 
-  <script src="data.js?v=16"></script>
-  <script src="app.js?v=16"></script>
+  <script src="data.js?v=19"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>
