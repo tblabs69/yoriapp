@@ -224,7 +224,6 @@ window.YORI_DATA = {
     { id: 'midnight', nom: 'Minuit', rarete: 'rare', sombre: true },
     { id: 'gold', nom: 'Feuille d’or', rarete: 'legendaire', sombre: true },
     { id: 'speckle', nom: 'Paillettes', rarete: 'legendaire' },
-    { id: 'storm', nom: 'Orage', rarete: 'legendaire', sombre: true },
     { id: 'water', nom: 'Nacre', rarete: 'legendaire' },
     { id: 'aquarelle_creme', nom: 'Aquarelle crème', rarete: 'commun' },
     { id: 'carreaux_seyes', nom: 'Carreaux Seyès', rarete: 'commun' },

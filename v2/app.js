@@ -52,6 +52,17 @@
   catch { etat = etatInitial(); }
   etat.profil = Object.assign(profilInitial(), etat.profil || {});
   etat.pages = (etat.pages || []).filter(p => (p.texte || '').trim() || (p.stickers || []).length || p.humeur);
+  // Un visuel retiré du catalogue ne doit rien casser : on nettoie ce qui y fait encore référence.
+  (() => {
+    const stickersConnus = new Set(D.stickers.map(x => x.id)), fondsConnus = new Set(D.fonds.map(x => x.id));
+    Object.keys(etat.stickers).forEach(id => { if (!stickersConnus.has(id)) delete etat.stickers[id]; });
+    Object.keys(etat.fonds).forEach(id => { if (!fondsConnus.has(id)) delete etat.fonds[id]; });
+    etat.dernierTirage = (etat.dernierTirage || []).filter(t => (t.type === 'fond' ? fondsConnus : stickersConnus).has(t.id));
+    etat.pages.forEach(p => {
+      if (!fondsConnus.has(p.fond)) p.fond = 'coton';
+      p.stickers = (p.stickers || []).filter(x => x.id.startsWith('washi:') || stickersConnus.has(x.id));
+    });
+  })();
   const sauver = () => { try { localStorage.setItem(STOCKAGE, JSON.stringify(etat)); } catch { /* mode privé : on continue sans */ } };
 
   /* ---------- PETITS OUTILS UI ---------- */
