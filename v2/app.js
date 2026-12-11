@@ -1,5 +1,16 @@
 (() => {
   'use strict';
+  // Juste après une mise à jour, le navigateur peut servir l'ancienne page avec le nouveau script :
+  // on recharge une fois la page à jour plutôt que de démarrer à moitié.
+  if (!document.getElementById('ecran-recap')) {
+    try {
+      if (!sessionStorage.getItem('yori.maj')) {
+        sessionStorage.setItem('yori.maj', '1');
+        fetch(location.href, { cache: 'reload' }).catch(() => {}).finally(() => location.reload());
+      }
+    } catch { /* rien */ }
+    return;
+  }
   const D = window.YORI_DATA;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
