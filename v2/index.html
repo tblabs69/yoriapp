@@ -8,8 +8,8 @@
   <link rel="preload" href="polices/caveat.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="polices/fraunces.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="polices/nunito.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="polices.css?v=19">
-  <link rel="stylesheet" href="styles.css?v=19">
+  <link rel="stylesheet" href="polices.css?v=20">
+  <link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body>
   <div class="app" id="app">
@@ -20,15 +20,18 @@
         <div>
           <p class="surtitre" id="accueil-date"></p>
           <h1 class="titre" id="accueil-salut">Bonjour.</h1>
+          <p class="mot-du-jour" id="accueil-mot"></p>
         </div>
         <button class="bouton-icone" id="btn-theme" type="button" aria-label="Changer de thème"></button>
       </header>
+      <div id="accueil-lettre"></div>
       <div id="accueil-enveloppe"></div>
-      <div id="accueil-bonus"></div>
       <div id="accueil-page"></div>
-      <div id="accueil-recap"></div>
+      <div id="accueil-suggestion"></div>
       <div id="accueil-souvenir"></div>
+      <div id="accueil-recap"></div>
       <div id="accueil-mois"></div>
+      <div id="accueil-bonus"></div>
     </section>
 
     <!-- JOURNAL -->
@@ -83,6 +86,7 @@
         <div class="page" id="editeur-page"></div>
       </div>
       <p class="astuce" id="astuce" role="status" aria-live="polite"></p>
+      <input type="file" id="editeur-photo" accept="image/*" hidden>
       <div class="editeur-outils">
         <button class="outil" data-outil="stickers" type="button">
           <svg viewBox="0 0 24 24"><path d="M14 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h8l7-7V6a3 3 0 0 0-3-3z"/><path d="M14 21v-4a3 3 0 0 1 3-3h4"/></svg>
@@ -99,6 +103,10 @@
         <button class="outil" data-outil="humeur" type="button">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/><path d="M9 10h.01M15 10h.01"/></svg>
           Humeur
+        </button>
+        <button class="outil" data-outil="photo" type="button">
+          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="7" y="7" width="10" height="8" rx="1"/><path d="M9 18h6"/></svg>
+          Photo
         </button>
         <button class="outil" data-outil="amorce" type="button">
           <svg viewBox="0 0 24 24"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17 7l1.4-1.4M19 12h2"/><path d="M9 17h6M10 20h4"/><path d="M8 13a4 4 0 1 1 8 0c0 1.3-.7 2.2-1.5 3h-5C8.7 15.2 8 14.3 8 13z"/></svg>
@@ -119,9 +127,26 @@
       <div class="ouverture-bas" id="ouverture-bas"></div>
     </section>
 
+    <!-- RÉCAP DU MOIS (plein écran, en histoire) -->
+    <section class="ecran ecran-plein" id="ecran-recap" aria-label="Récap du mois">
+      <div class="rc-barres" id="rc-barres" aria-hidden="true"></div>
+      <button class="bouton-icone clair rc-fermer" id="rc-fermer" type="button" aria-label="Fermer le récap">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="rc-diapo" id="rc-diapo" aria-live="polite"></div>
+      <button class="rc-zone prec" id="rc-prec" type="button" aria-label="Écran précédent"></button>
+      <button class="rc-zone suiv" id="rc-suiv" type="button" aria-label="Écran suivant"></button>
+    </section>
+
+    <!-- PAGE TERMINÉE (plein écran) -->
+    <section class="ecran ecran-plein" id="ecran-moment">
+      <div class="moment-scene" id="moment-scene"></div>
+      <div class="moment-texte" id="moment-texte" aria-live="polite"></div>
+      <div class="moment-bas" id="moment-bas"></div>
+    </section>
+
     <!-- ONBOARDING (plein écran) -->
     <section class="ecran ecran-plein" id="ecran-onboarding">
-      <div class="ob-progression"><i id="ob-barre"></i></div>
       <div class="ob-contenu" id="ob-contenu"></div>
     </section>
 
@@ -161,7 +186,7 @@
     </div>
   </div>
 
-  <script src="data.js?v=19"></script>
-  <script src="app.js?v=19"></script>
+  <script src="data.js?v=20"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>
