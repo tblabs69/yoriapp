@@ -958,3 +958,7 @@ button.jour { border: 0; padding: 0; font: inherit; font-size: 11px; font-weight
 .rc-note { margin: 0 0 6px; font-size: 12.5px; color: rgba(255, 245, 235, .72); }
 .rc-fin .bouton.contour { color: #FFF5EB; box-shadow: inset 0 0 0 1.5px rgba(255, 245, 235, .35); }
 @media (prefers-reduced-motion: reduce) { .rc-barres i.encours b { animation-duration: .01s; } }
+/* Petits écrans : les bulles de la palette suivent la hauteur disponible */
+.rc-bulle { width: min(var(--t), 22dvh); height: min(var(--t), 22dvh); }
+.rc-bulle b { font-size: min(calc(var(--t) * .3), 6.6dvh); }
+@media (max-height: 640px) { .rc-contenu { gap: 10px; } .rc-podium img { max-height: 22dvh; } .rc-eventail .page { --pw: 86px !important; } }
