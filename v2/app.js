@@ -2654,7 +2654,7 @@
   function messageServeur(e, contexte) {
     if (!e || e.genre === 'reseau') return 'Pas de connexion pour l’instant. Réessaie quand tu as du réseau.';
     const t = `${e.code} ${e.message}`.toLowerCase();
-    if (e.statut === 429 || /rate.?limit/.test(t)) return 'Trop de demandes d’un coup. Réessaie dans quelques minutes.';
+    if (e.statut === 429 || /rate.?limit|security purposes/.test(t)) return 'Un code vient déjà de partir. Attends une minute avant d’en redemander un.';
     if (/not.?authorized/.test(t)) return 'La sauvegarde ouvre très bientôt pour tout le monde. Encore un peu de patience.';
     if (contexte === 'code') return 'Ce code n’est pas le bon, ou il a expiré. Demande-en un nouveau.';
     if (/email/.test(t) && /invalid|valid/.test(t)) return 'Vérifie ton adresse e-mail.';
@@ -2703,7 +2703,7 @@
   function feuilleCode(email, humeurs) {
     ouvrirFeuille(`<div class="detail sv">
         <h3>Regarde tes e-mails</h3>
-        <p class="discret">On vient d'écrire à <b>${echappe(email)}</b>. Recopie ici le code à 6 chiffres. Si l'e-mail contient un lien, touche-le depuis ce téléphone.</p>
+        <p class="discret">On vient d'écrire à <b>${echappe(email)}</b>. Recopie ici le code à 6 chiffres. S'il n'arrive pas, regarde dans tes indésirables.</p>
         <form id="sv-form" novalidate>
           <label class="invisible" for="sv-code">Ton code</label>
           <input class="champ sv-code" id="sv-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" required>
@@ -2728,7 +2728,7 @@
         e.target.disabled = true;
         try { await serveur.demanderCode(email, location.origin + location.pathname); toast('Un nouveau code est parti'); }
         catch (err) { toast(messageServeur(err)); }
-        setTimeout(() => { e.target.disabled = false; }, 30000);
+        setTimeout(() => { e.target.disabled = false; }, 60000); // le serveur n'envoie qu'un e-mail par minute à la même adresse
       });
     });
   }
