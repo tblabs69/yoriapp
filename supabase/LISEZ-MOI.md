@@ -77,23 +77,22 @@ ligne puis clique sur **Delete**. La suppression est définitive.
 
 ## Où on en est
 
-La sauvegarde est construite, testée, et **les e-mails de connexion fonctionnent** : n'importe
-quelle adresse reçoit un code à 6 chiffres, valable 30 minutes, dans un e-mail en français envoyé
-par `Yori <hello@getyori.app>`.
+La sauvegarde est **ouverte à tout le monde** depuis la démo version 28 (12 décembre 2026). Le compte
+reste facultatif : on écrit sans s'inscrire, et « Sauvegarder mon journal » est proposé dans **Moi**,
+puis sur l'accueil après deux jours d'écriture.
 
-Elle reste **cachée du public** tant que tu ne l'as pas décidé : il faut d'abord compléter la page
-de confidentialité (qui édite Yori) et la faire relire.
+La connexion se fait sans mot de passe : l'utilisatrice donne son e-mail et reçoit un code à
+6 chiffres, valable 30 minutes, dans un e-mail en français envoyé par `Yori <hello@getyori.app>`.
+
+Reste à faire : compléter la page de confidentialité (`v2/confidentialite.html`) avec le nom, le
+statut et l'adresse de qui édite Yori, et la faire relire.
 
 ## L'essayer toi-même
 
-1. Ouvre la démo avec `?comptes=1` à la fin de l'adresse :
-   `https://tblabs69.github.io/yoriapp/v2/?comptes=1`
-2. Va dans **Moi**, puis **Sauvegarder mon journal**.
-3. Donne ton adresse e-mail, puis recopie le code reçu.
-4. Pour vérifier que tout suit : ouvre la même adresse dans un autre navigateur, touche
+1. Ouvre la démo, va dans **Moi**, puis **Sauvegarder mon journal**.
+2. Donne ton adresse e-mail, puis recopie le code reçu.
+3. Pour vérifier que tout suit : ouvre la démo dans un autre navigateur, touche
    « J'ai déjà un journal » sur le premier écran, et connecte-toi avec la même adresse.
-
-Pour recacher la sauvegarde sur un appareil : ajoute `?comptes=0` à l'adresse.
 
 ## Les e-mails : Resend
 
@@ -133,14 +132,10 @@ Les journaux sont dans la table `journal_elements`. Tu peux techniquement les ou
 tableau de bord : la page de confidentialité promet de ne jamais le faire, sauf si une utilisatrice
 le demande pour résoudre un problème.
 
-## Ouvrir la sauvegarde à tout le monde
+## Recacher la sauvegarde en cas de souci
 
-1. Compléter la page de confidentialité (`v2/confidentialite.html`) : qui édite Yori, avec son
-   statut et son adresse. La faire relire.
-2. Dans `v2/app.js`, passer `COMPTES_OUVERTS` à `true`, puis publier.
-
-Pour la recacher ensuite : repasser `COMPTES_OUVERTS` à `false`. Les comptes déjà créés continuent
-de fonctionner.
+Dans `v2/app.js`, passer `COMPTES_OUVERTS` à `false`, puis publier. Les comptes déjà créés
+continuent de fonctionner, et la sauvegarde reste accessible avec `?comptes=1` à la fin de l'adresse.
 
 ## Les tests
 

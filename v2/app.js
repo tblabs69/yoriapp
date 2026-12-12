@@ -2567,7 +2567,7 @@
   /* ---------- SAUVEGARDE EN LIGNE (compte facultatif) ---------- */
   // Le journal reste sur le téléphone. Avec un compte, une copie part sur le serveur de Yori et se
   // retrouve sur un autre appareil. Le rapprochement entre les deux est dans sauvegarde.js.
-  const COMPTES_OUVERTS = false; // l'envoi des e-mails n'est pas encore branché : visible seulement avec ?comptes=1
+  const COMPTES_OUVERTS = true; // mettre false pour recacher la sauvegarde (elle reste alors visible avec ?comptes=1)
   const CONFIDENTIALITE = 'confidentialite.html'; // rangée avec l'app, donc en ligne partout où l'app l'est
   const stockageJSON = cle => ({
     lire: () => { try { return JSON.parse(localStorage.getItem(cle)); } catch { return null; } },
