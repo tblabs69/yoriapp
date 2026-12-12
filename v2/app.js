@@ -69,6 +69,7 @@
     persos: [],         // stickers créés à partir de photos : { cle, nom, date }
     lettres: [],        // lettres à soi-même : { id, ecrite, arrive, texte, ouverte }
     decouvertes: {},    // 'sticker:id' ou 'fond:id' -> date de la première fois
+    copies: [],         // versions mises de côté quand une page a changé sur deux appareils
   });
   function profilInitial() {
     return { onboardingFini: false, etape: null, premiereOuverte: false, refuse: false, annee: null, mineure: false, pseudo: '', intention: null, rappel: null, consentHumeur: false };
@@ -84,6 +85,7 @@
   etat.inspirations = etat.inspirations || {};
   etat.persos = etat.persos || [];
   etat.decouvertes = etat.decouvertes || {};
+  etat.copies = etat.copies || []; // versions mises de côté quand une page a changé sur deux appareils
   etat.pages = (etat.pages || []).filter(p => (p.texte || '').trim() || (p.stickers || []).length || p.humeur);
   // Un visuel retiré du catalogue ne doit rien casser : on nettoie ce qui y fait encore référence.
   (() => {
@@ -96,7 +98,10 @@
       p.stickers = (p.stickers || []).filter(x => x.id.startsWith('washi:') || x.id.startsWith('photo:') || x.id.startsWith('perso:') || (x.id.startsWith('carte:') && !!inspiration(x.id.slice(6))) || stickersConnus.has(x.id));
     });
   })();
-  const sauver = () => { try { localStorage.setItem(STOCKAGE, JSON.stringify(etat)); } catch { /* mode privé : on continue sans */ } };
+  const sauverIci = () => { try { localStorage.setItem(STOCKAGE, JSON.stringify(etat)); } catch { /* mode privé : on continue sans */ } };
+  // Chaque enregistrement sur le téléphone prévient la sauvegarde en ligne, s'il y en a une (voir plus bas).
+  let apresSauver = null;
+  const sauver = () => { sauverIci(); if (apresSauver) apresSauver(); };
 
   /* ---------- PHOTOS ---------- */
   // Les photos vivent à part, dans IndexedDB (le localStorage serait vite plein). Une page ne garde que leur clé.
@@ -129,6 +134,7 @@
   async function chargerPhotos() {
     const utilisees = new Set(etat.pages.flatMap(p => p.stickers.filter(x => estPhoto(x.id) || estPerso(x.id)).map(x => clePhoto(x.id))));
     etat.persos.forEach(x => utilisees.add(x.cle));
+    (etat.copies || []).forEach(c => { if (c.de === 'page' && c.contenu) (c.contenu.stickers || []).forEach(x => { if (estPhoto(x.id) || estPerso(x.id)) utilisees.add(clePhoto(x.id)); }); });
     const db = await basePhotos;
     await new Promise(ok => {
       const tx = db.transaction('photos', 'readwrite');
@@ -2251,6 +2257,18 @@
     const p = etat.profil;
     let inscrite = false;
     try { inscrite = localStorage.getItem('yori_subscribed') === 'true'; } catch { /* rien */ }
+    // Avant tout le reste : prévenir quand une page existe en deux versions.
+    if ((etat.copies || []).length && p.copiesAVoir) {
+      const x = etat.copies[etat.copies.length - 1];
+      z.innerHTML = `<div class="carte suggestion">
+          <p class="surtitre">Rien n'est perdu</p>
+          <h2 class="titre-2">Deux versions d'une même page</h2>
+          <p class="discret">${x.de === 'lettre' ? 'Une lettre' : `Ta page du ${dateLongue(x.ref)}`} a été modifiée sur deux appareils. Yori a gardé les deux.</p>
+          <button class="bouton terracotta petit" id="sg-copies" type="button">Voir l'autre version</button>
+        </div>`;
+      $('#sg-copies', z).addEventListener('click', feuilleCopies);
+      return;
+    }
     if (!p.listeAttente && !inscrite && joursEcrits() >= 1) {
       z.innerHTML = `<div class="carte suggestion">
           <p class="surtitre">Bientôt sur ton téléphone</p>
@@ -2283,6 +2301,18 @@
           toast(navigator.onLine === false ? 'Pas de connexion pour l’instant. Réessaie un peu plus tard.' : 'Ça n’a pas marché cette fois. Réessaie dans un instant.');
         });
       });
+      return;
+    }
+    if (comptesVisibles() && !serveur.session && !p.sauvegardeProposee && joursEcrits() >= 2) {
+      z.innerHTML = `<div class="carte suggestion">
+          <p class="surtitre">Pour ne rien perdre</p>
+          <h2 class="titre-2">Mets ton journal à l'abri</h2>
+          <p class="discret">Pour l'instant, tes pages vivent seulement sur ce téléphone. Sauvegarde-les pour les retrouver partout. C'est gratuit.</p>
+          <button class="bouton terracotta petit" id="sg-sauver" type="button">Sauvegarder mon journal</button>
+          <button class="lien" id="sg-non" type="button">Plus tard</button>
+        </div>`;
+      $('#sg-sauver', z).addEventListener('click', () => feuilleSauvegarde());
+      $('#sg-non', z).addEventListener('click', () => { p.sauvegardeProposee = true; sauver(); rendreSuggestion(); });
       return;
     }
     if (!p.rappel && !p.rappelPropose && joursEcrits() >= 3) {
@@ -2534,6 +2564,398 @@
     return ajoutees;
   }
 
+  /* ---------- SAUVEGARDE EN LIGNE (compte facultatif) ---------- */
+  // Le journal reste sur le téléphone. Avec un compte, une copie part sur le serveur de Yori et se
+  // retrouve sur un autre appareil. Le rapprochement entre les deux est dans sauvegarde.js.
+  const COMPTES_OUVERTS = false; // l'envoi des e-mails n'est pas encore branché : visible seulement avec ?comptes=1
+  const CONFIDENTIALITE = 'https://getyori.app/confidentialite.html';
+  const stockageJSON = cle => ({
+    lire: () => { try { return JSON.parse(localStorage.getItem(cle)); } catch { return null; } },
+    ecrire: v => { try { localStorage.setItem(cle, JSON.stringify(v)); } catch { /* rien */ } },
+    effacer: () => { try { localStorage.removeItem(cle); } catch { /* rien */ } },
+  });
+  const serveur = window.YoriServeur && window.YoriSauvegarde ? window.YoriServeur.creer({
+    url: SERVEUR.url, cle: SERVEUR.cle, stockage: stockageJSON('yori.session'),
+    verrou: navigator.locks ? (nom, f) => navigator.locks.request(nom, f) : null,
+  }) : null;
+  const comptesDemandes = (() => {
+    try {
+      const q = new URLSearchParams(location.search).get('comptes');
+      if (q === '1') localStorage.setItem('yori.comptes', '1');
+      if (q === '0') localStorage.removeItem('yori.comptes');
+      return localStorage.getItem('yori.comptes') === '1';
+    } catch { return false; }
+  })();
+  const metaSauvegarde = stockageJSON('yori.sauvegarde');
+  const comptesVisibles = () => !!serveur && (COMPTES_OUVERTS || comptesDemandes || !!serveur.session || !!metaSauvegarde.lire());
+  // Une sauvegarde existait sur ce téléphone, mais la session a expiré : il faut se reconnecter.
+  const sauvegardeEnPause = () => !!serveur && !serveur.session && !!metaSauvegarde.lire();
+
+  async function lirePhoto(cle) {
+    try {
+      const db = await basePhotos;
+      return await new Promise(ok => {
+        const r = db.transaction('photos').objectStore('photos').get(cle);
+        r.onsuccess = () => ok(r.result || null);
+        r.onerror = () => ok(null);
+      });
+    } catch { return null; }
+  }
+  function rafraichirEcran() {
+    if (ecranCourant === 'accueil') rendreAccueil();
+    else if (ecranCourant === 'journal') rendreJournal();
+    else if (ecranCourant === 'collection') rendreCollection();
+    else if (ecranCourant === 'plus') rendrePlus();
+    else if (ecranCourant === 'editeur' && edition) monterPageEditeur();
+  }
+  const sauvegarde = serveur ? window.YoriSauvegarde.creer({
+    serveur,
+    lireEtat: () => etat,
+    // Ce qui revient du serveur. La page ouverte dans l'éditeur n'est jamais remplacée sous les doigts.
+    appliquer(changements, options) {
+      const occupes = new Set();
+      if (edition) occupes.add('page|' + edition.page.date);
+      const finiAvant = etat.profil.onboardingFini;
+      const r = window.YoriSauvegarde.appliquerAuJournal(etat, changements, { ...options, occupes });
+      sauverIci();
+      if (!finiAvant && etat.profil.onboardingFini && ecranCourant === 'onboarding') aller('accueil');
+      else if (ecranCourant !== 'editeur') rafraichirEcran();
+      return r;
+    },
+    lireMeta: metaSauvegarde.lire,
+    ecrireMeta: m => (m ? metaSauvegarde.ecrire(m) : metaSauvegarde.effacer()),
+    lirePhoto,
+    ecrirePhoto: enregistrerPhoto,
+    aPhoto: async c => photosURL.has(c) || !!(await lirePhoto(c)),
+  }) : null;
+
+  let minuterieSync = null;
+  async function lancerSauvegarde() {
+    if (!sauvegarde || !serveur.session) return null;
+    clearTimeout(minuterieSync);
+    const b = await sauvegarde.synchroniser();
+    if (!b || b.vu) return b;
+    b.vu = true;
+    if (b.photosRecues) rafraichirEcran();
+    if (b.misDeCote.length) {
+      etat.profil.copiesAVoir = true; sauverIci();
+      toast('Une page existait en deux versions : les deux sont gardées');
+      if (ecranCourant === 'accueil') rendreSuggestion();
+    }
+    return b;
+  }
+  function planifierSauvegarde(delai = 8000) {
+    if (!sauvegarde || !serveur.session) return;
+    clearTimeout(minuterieSync);
+    minuterieSync = setTimeout(lancerSauvegarde, delai);
+  }
+  apresSauver = () => planifierSauvegarde();
+
+  function messageServeur(e, contexte) {
+    if (!e || e.genre === 'reseau') return 'Pas de connexion pour l’instant. Réessaie quand tu as du réseau.';
+    const t = `${e.code} ${e.message}`.toLowerCase();
+    if (e.statut === 429 || /rate.?limit/.test(t)) return 'Trop de demandes d’un coup. Réessaie dans quelques minutes.';
+    if (/not.?authorized/.test(t)) return 'La sauvegarde ouvre très bientôt pour tout le monde. Encore un peu de patience.';
+    if (contexte === 'code') return 'Ce code n’est pas le bon, ou il a expiré. Demande-en un nouveau.';
+    if (/email/.test(t) && /invalid|valid/.test(t)) return 'Vérifie ton adresse e-mail.';
+    return 'Ça n’a pas marché cette fois. Réessaie dans un instant.';
+  }
+  const connexionEnAttente = stockageJSON('yori.connexion'); // { email, humeurs, quand } entre la demande et le code
+
+  // Étape 1 : l'adresse e-mail.
+  function feuilleSauvegarde(opts = {}) {
+    if (!serveur) return;
+    const retrouver = !!opts.retrouver || sauvegardeEnPause();
+    const avecHumeurs = !retrouver && etat.profil.consentHumeur && etat.pages.some(p => p.humeur);
+    ouvrirFeuille(`<div class="detail sv">
+        <h3>${retrouver ? 'Retrouver mon journal' : 'Sauvegarder mon journal'}</h3>
+        <p class="discret">${retrouver
+          ? 'Donne l’adresse e-mail de ta sauvegarde : on t’envoie un code pour te reconnaître.'
+          : 'Tes pages, ta collection, tes lettres et tes photos seront gardées en lieu sûr, pour les retrouver sur un autre téléphone. Pas de mot de passe : on t’envoie un code par e-mail.'}</p>
+        <form id="sv-form" novalidate>
+          <label class="invisible" for="sv-email">Ton adresse e-mail</label>
+          <input class="champ" id="sv-email" type="email" autocomplete="email" inputmode="email" placeholder="ton@email.com" value="${echappe(opts.email || '')}" required>
+          ${avecHumeurs ? `<label class="consentement"><input type="checkbox" id="sv-humeurs"><span>Sauvegarder aussi mes humeurs. Sans cette case, elles restent sur ce téléphone.</span></label>` : ''}
+          <button class="bouton terracotta plein" type="submit">Recevoir mon code</button>
+        </form>
+        <p class="sg-mentions">Ton e-mail sert seulement à te reconnaître. Chaque journal est fermé à clé : aucun autre compte ne peut l’ouvrir. Tu peux tout supprimer quand tu veux. <a href="${CONFIDENTIALITE}" target="_blank" rel="noopener">Tes données, en clair</a></p>
+      </div>`, el => {
+      const form = $('#sv-form', el), champ = $('#sv-email', el), btn = $('button', form);
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const email = champ.value.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) { champ.focus(); toast('Vérifie ton adresse e-mail'); return; }
+        if (btn.disabled) return;
+        const humeurs = !!($('#sv-humeurs', el) && $('#sv-humeurs', el).checked);
+        btn.disabled = true; btn.textContent = 'Un instant…';
+        try {
+          await serveur.demanderCode(email, location.origin + location.pathname);
+          connexionEnAttente.ecrire({ email, humeurs, quand: Date.now() });
+          feuilleCode(email, humeurs);
+        } catch (err) {
+          btn.disabled = false; btn.textContent = 'Recevoir mon code';
+          toast(messageServeur(err));
+        }
+      });
+    });
+  }
+  // Étape 2 : le code reçu par e-mail.
+  function feuilleCode(email, humeurs) {
+    ouvrirFeuille(`<div class="detail sv">
+        <h3>Regarde tes e-mails</h3>
+        <p class="discret">On vient d'écrire à <b>${echappe(email)}</b>. Recopie ici le code à 6 chiffres. Si l'e-mail contient un lien, touche-le depuis ce téléphone.</p>
+        <form id="sv-form" novalidate>
+          <label class="invisible" for="sv-code">Ton code</label>
+          <input class="champ sv-code" id="sv-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" required>
+          <button class="bouton terracotta plein" type="submit">Valider</button>
+        </form>
+        <button class="lien" id="sv-renvoyer" type="button">Renvoyer un code</button>
+        <button class="lien" id="sv-autre" type="button">Changer d'adresse</button>
+      </div>`, el => {
+      const form = $('#sv-form', el), champ = $('#sv-code', el), btn = $('button', form);
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const code = champ.value.replace(/\D/g, '');
+        if (code.length < 6) { champ.focus(); toast('Le code a 6 chiffres'); return; }
+        if (btn.disabled) return;
+        btn.disabled = true; btn.textContent = 'Un instant…';
+        try { await serveur.validerCode(email, code); }
+        catch (err) { btn.disabled = false; btn.textContent = 'Valider'; champ.select(); toast(messageServeur(err, 'code')); return; }
+        apresConnexion(humeurs);
+      });
+      $('#sv-autre', el).addEventListener('click', () => feuilleSauvegarde({ email }));
+      $('#sv-renvoyer', el).addEventListener('click', async e => {
+        e.target.disabled = true;
+        try { await serveur.demanderCode(email, location.origin + location.pathname); toast('Un nouveau code est parti'); }
+        catch (err) { toast(messageServeur(err)); }
+        setTimeout(() => { e.target.disabled = false; }, 30000);
+      });
+    });
+  }
+  // Connectée : on enregistre les accords, puis on rapproche le téléphone et le serveur.
+  async function apresConnexion(humeurs) {
+    connexionEnAttente.effacer();
+    ouvrirFeuille(`<div class="detail sv"><h3>Un instant…</h3><p class="discret">On met ton journal en lieu sûr.</p></div>`);
+    const pagesAvant = etat.pages.length;
+    try {
+      const o = await sauvegarde.ouvrir({ humeurs: !!humeurs });
+      // Elle avait déjà choisi de sauvegarder ses humeurs : elles reviennent avec ses pages.
+      if (o.humeurs && !etat.profil.consentHumeur) { etat.profil.consentHumeur = true; sauverIci(); }
+      const b = await lancerSauvegarde();
+      if (!b || b.erreur) throw (b && b.erreur) || new Error('sauvegarde');
+      const retrouvees = Math.max(0, etat.pages.length - pagesAvant);
+      ouvrirFeuille(`<div class="detail sv">
+          <div class="scene-mini">${dessinEnveloppe()}</div>
+          <h3>${o.dejaUnCompte ? 'Te revoilà !' : 'C’est fait !'}</h3>
+          <p class="discret">${retrouvees ? `On a retrouvé ${retrouvees} page${retrouvees > 1 ? 's' : ''} de ton journal. ` : ''}Ton journal est sauvegardé et se mettra à jour tout seul, dès que tu as du réseau.</p>
+          <button class="bouton terracotta plein" id="sv-ok" type="button">Parfait</button>
+        </div>`, el => $('#sv-ok', el).addEventListener('click', () => { fermerFeuille(); if (etat.profil.onboardingFini && ecranCourant === 'onboarding') aller('accueil'); else rafraichirEcran(); }));
+    } catch (err) {
+      ouvrirFeuille(`<div class="detail sv">
+          <h3>Presque !</h3>
+          <p class="discret">Tu es bien connectée, mais la sauvegarde n'a pas pu se terminer. ${err && err.genre === 'reseau' ? 'Elle reprendra toute seule quand tu auras du réseau.' : 'Elle réessaiera toute seule un peu plus tard.'}</p>
+          <button class="bouton terracotta plein" id="sv-ok" type="button">D'accord</button>
+        </div>`, el => $('#sv-ok', el).addEventListener('click', () => { fermerFeuille(); rafraichirEcran(); }));
+    }
+  }
+
+  // La carte de l'écran « Moi ».
+  const depuis = t => {
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 90) return 'à l’instant';
+    if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
+    if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
+    return `le ${new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
+  };
+  function texteSauvegarde() {
+    const s = sauvegarde.situation, dernier = s.dernier || sauvegarde.dernier;
+    if (s.etat === 'en-cours') return 'Sauvegarde en cours…';
+    if (s.etat === 'hors-ligne') return 'Pas de connexion : la sauvegarde reprendra toute seule.';
+    if (s.etat === 'erreur') return 'La sauvegarde n’a pas pu se faire. Elle réessaiera toute seule.';
+    return dernier ? `Dernière sauvegarde ${depuis(dernier)}.` : 'Première sauvegarde en cours…';
+  }
+  function carteSauvegarde() {
+    if (!comptesVisibles()) return '';
+    if (serveur.session) {
+      return `<div class="carte sauvegarde-carte">
+          <div class="lc-entete"><div><p class="surtitre">Sauvegarde</p><h2 class="titre-2">Journal à l'abri</h2></div>
+            <button class="bouton petit" id="sv-gerer" type="button">Gérer</button></div>
+          <p class="discret" id="sv-statut">${texteSauvegarde()}</p>
+        </div>`;
+    }
+    if (sauvegardeEnPause()) {
+      return `<div class="carte sauvegarde-carte">
+          <div class="lc-entete"><div><p class="surtitre">Sauvegarde</p><h2 class="titre-2">En pause</h2></div>
+            <button class="bouton petit" id="sv-ouvrir" type="button">Me reconnecter</button></div>
+          <p class="discret">Ton journal est toujours sur ce téléphone. Reconnecte-toi pour que la sauvegarde reprenne.</p>
+        </div>`;
+    }
+    return `<div class="carte sauvegarde-carte">
+        <div class="lc-entete"><div><p class="surtitre">Gratuit</p><h2 class="titre-2">Sauvegarder mon journal</h2></div>
+          <button class="bouton petit" id="sv-ouvrir" type="button">Sauvegarder</button></div>
+        <p class="discret">Pour retrouver tes pages sur un autre téléphone. Aujourd'hui, elles vivent seulement sur celui-ci.</p>
+      </div>`;
+  }
+  function brancherCarteSauvegarde(z) {
+    if ($('#sv-ouvrir', z)) $('#sv-ouvrir', z).addEventListener('click', () => feuilleSauvegarde());
+    if ($('#sv-gerer', z)) $('#sv-gerer', z).addEventListener('click', feuilleCompte);
+  }
+  if (sauvegarde) sauvegarde.ecouter(() => { const s = $('#sv-statut'); if (s && serveur.session) s.textContent = texteSauvegarde(); });
+
+  function feuilleCompte() {
+    const email = serveur.session && serveur.session.email;
+    ouvrirFeuille(`<div class="detail sv">
+        <h3>Ma sauvegarde</h3>
+        <p class="discret">${email ? `Connectée avec <b>${echappe(email)}</b>. ` : ''}<span id="sv-statut-2">${texteSauvegarde()}</span></p>
+        <div class="actions">
+          <button class="bouton terracotta plein" id="sc-maintenant" type="button">Sauvegarder maintenant</button>
+          ${etat.profil.consentHumeur ? `<label class="consentement"><input type="checkbox" id="sc-humeurs" ${sauvegarde.humeurs ? 'checked' : ''}><span>Sauvegarder aussi mes humeurs. Sans cette case, elles restent sur ce téléphone.</span></label>` : ''}
+          <button class="lien" id="sc-donnees" type="button">Télécharger mes données</button>
+          <button class="lien" id="sc-sortir" type="button">Me déconnecter</button>
+          <button class="lien" id="sc-supprimer" type="button">Supprimer mon compte</button>
+        </div>
+      </div>`, el => {
+      $('#sc-maintenant', el).addEventListener('click', async e => {
+        e.target.disabled = true; e.target.textContent = 'Sauvegarde…';
+        const b = await lancerSauvegarde();
+        if (!$('#sc-maintenant')) return;
+        e.target.disabled = false; e.target.textContent = 'Sauvegarder maintenant';
+        $('#sv-statut-2').textContent = texteSauvegarde();
+        toast(b && !b.erreur ? 'Ton journal est à jour' : messageServeur(b && b.erreur));
+      });
+      const h = $('#sc-humeurs', el);
+      if (h) h.addEventListener('change', async () => {
+        h.disabled = true;
+        const voulu = h.checked;
+        try { const b = await sauvegarde.reglerHumeurs(voulu); if (b && b.erreur) throw b.erreur; toast(voulu ? 'Tes humeurs sont sauvegardées' : 'Tes humeurs ne quittent plus ce téléphone'); }
+        catch (err) { h.checked = sauvegarde.humeurs; toast(messageServeur(err)); }
+        h.disabled = false;
+      });
+      $('#sc-donnees', el).addEventListener('click', telechargerMesDonnees);
+      $('#sc-sortir', el).addEventListener('click', async () => {
+        await sauvegarde.fermer();
+        fermerFeuille(); rafraichirEcran();
+        toast('Déconnectée. Ton journal reste sur ce téléphone.');
+      });
+      $('#sc-supprimer', el).addEventListener('click', feuilleSupprimerCompte);
+    });
+  }
+
+  function feuilleSupprimerCompte() {
+    ouvrirFeuille(`<div class="detail sv">
+        <h3>Supprimer mon compte</h3>
+        <p class="discret">Ta sauvegarde, tes photos en ligne et ton adresse e-mail seront effacées de nos serveurs, tout de suite et pour de bon. Ton journal, lui, reste sur ce téléphone.</p>
+        <label class="consentement"><input type="checkbox" id="sc-ici"><span>Effacer aussi le journal de ce téléphone.</span></label>
+        <div class="actions">
+          <button class="bouton danger plein" id="sc-oui" type="button">Supprimer définitivement</button>
+          <button class="lien" id="sc-non" type="button">Annuler</button>
+        </div>
+      </div>`, el => {
+      $('#sc-non', el).addEventListener('click', feuilleCompte);
+      $('#sc-oui', el).addEventListener('click', async e => {
+        const aussiIci = $('#sc-ici', el).checked;
+        e.target.disabled = true; e.target.textContent = 'Suppression…';
+        try { await serveur.supprimerCompte(); }
+        catch (err) {
+          e.target.disabled = false; e.target.textContent = 'Supprimer définitivement';
+          toast(err && err.genre === 'reseau' ? 'Il faut du réseau pour supprimer ton compte. Réessaie un peu plus tard.' : 'La suppression n’a pas pu se faire. Réessaie dans un instant.');
+          return;
+        }
+        await sauvegarde.fermer();
+        try { localStorage.removeItem('yori.comptes'); } catch { /* rien */ }
+        fermerFeuille();
+        if (aussiIci) {
+          etat = etatInitial(); sauverIci();
+          try { const db = await basePhotos; db.transaction('photos', 'readwrite').objectStore('photos').clear(); photosURL.clear(); } catch { /* rien */ }
+          onboarding.demarrer();
+        } else rafraichirEcran();
+        toast('Ton compte est supprimé');
+      });
+    });
+  }
+
+  // Les versions mises de côté quand une page a été modifiée sur deux appareils.
+  function feuilleCopies() {
+    if (etat.profil.copiesAVoir) { etat.profil.copiesAVoir = false; sauverIci(); }
+    const liste = [...(etat.copies || [])].reverse();
+    const extrait = x => {
+      const t = String((x.contenu && x.contenu.texte) || '').trim();
+      const n = ((x.contenu && x.contenu.stickers) || []).length;
+      return t ? (t.length > 140 ? t.slice(0, 140) + '…' : t) : n ? `${n} décoration${n > 1 ? 's' : ''}, sans texte` : 'Page sans texte';
+    };
+    ouvrirFeuille(`<h3>Versions mises de côté</h3>
+      <p class="discret">Quand une page est modifiée sur deux appareils, Yori garde les deux. Voici l'autre version : tu peux la remettre à la place, ou la supprimer.</p>
+      ${liste.length ? `<ul class="copies">${liste.map(x => `<li>
+          <b>${x.de === 'lettre' ? 'Lettre' : `Page du ${dateLongue(x.ref)}`}</b>
+          <span>${echappe(extrait(x))}</span>
+          <div class="copies-actions"><button class="bouton petit" type="button" data-remettre="${echappe(x.cle)}">Remettre cette version</button><button class="lien" type="button" data-jeter="${echappe(x.cle)}">Supprimer</button></div>
+        </li>`).join('')}</ul>` : '<p class="discret">Rien pour l’instant.</p>'}`, el => {
+      $$('[data-jeter]', el).forEach(b => b.addEventListener('click', () => {
+        etat.copies = etat.copies.filter(x => x.cle !== b.dataset.jeter);
+        sauver(); feuilleCopies(); if (!etat.copies.length) rafraichirEcran();
+      }));
+      // Remettre une version : elle prend la place, et celle qui était en place est mise de côté à son tour.
+      $$('[data-remettre]', el).forEach(b => b.addEventListener('click', () => {
+        const x = etat.copies.find(y => y.cle === b.dataset.remettre);
+        if (!x) return;
+        const liste2 = x.de === 'lettre' ? etat.lettres : etat.pages;
+        const i = liste2.findIndex(y => (x.de === 'lettre' ? String(y.id) : y.date) === x.ref);
+        const enPlace = i >= 0 ? liste2[i] : null;
+        const nouvelle = JSON.parse(JSON.stringify(x.contenu));
+        if (x.de === 'page' && enPlace && !nouvelle.humeur) nouvelle.humeur = enPlace.humeur || null;
+        if (i >= 0) liste2[i] = nouvelle; else liste2.push(nouvelle);
+        if (enPlace) x.contenu = JSON.parse(JSON.stringify(enPlace)); else etat.copies = etat.copies.filter(y => y !== x);
+        sauver(); fermerFeuille(); rafraichirEcran();
+        toast('Cette version est de retour dans ton journal');
+      }));
+    });
+  }
+
+  // Tout ce que Yori garde, dans un seul fichier que l'on peut ouvrir avec n'importe quel éditeur de texte.
+  async function telechargerMesDonnees() {
+    toast('On prépare ton fichier…');
+    const enTexte = blob => new Promise(ok => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = () => ok(null); l.readAsDataURL(blob); });
+    const photos = {};
+    const cles = window.YoriSauvegarde ? window.YoriSauvegarde.photosDe(etat)
+      : new Set([...etat.pages.flatMap(p => p.stickers.filter(x => estPhoto(x.id) || estPerso(x.id)).map(x => clePhoto(x.id))), ...etat.persos.map(x => x.cle)]);
+    for (const c of cles) { const blob = await lirePhoto(c); if (blob) photos[c] = await enTexte(blob); }
+    let compte = null;
+    if (serveur && serveur.session) {
+      compte = { email: serveur.session.email };
+      try { Object.assign(compte, await serveur.lireCompte()); } catch { /* hors connexion : le fichier contient déjà tout le journal */ }
+    }
+    const donnees = {
+      quoi: 'Mon journal Yori : pages, collection, lettres, réglages et photos',
+      exporte_le: new Date().toISOString(),
+      compte,
+      journal: etat,
+      photos,
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(donnees, null, 1)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `yori-mes-donnees-${aujourdhui()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  // Au démarrage : retour d'un lien de connexion, puis première sauvegarde et reprises automatiques.
+  function demarrerSauvegarde() {
+    if (!sauvegarde) return;
+    if (/(^#|&)(access_token|error|error_code)=/.test(location.hash)) {
+      const fragment = location.hash;
+      try { history.replaceState(null, '', location.pathname + location.search); } catch { /* rien */ }
+      const attente = connexionEnAttente.lire();
+      serveur.reprendreDepuisAdresse(fragment)
+        .then(s => { if (s) apresConnexion(!!(attente && attente.humeurs)); })
+        .catch(() => ouvrirFeuille(`<div class="detail sv"><h3>Ce lien ne marche plus</h3><p class="discret">Il a expiré ou a déjà servi. Demande un nouveau code, c'est l'affaire d'un instant.</p>
+            <button class="bouton terracotta plein" id="sv-ok" type="button">Recevoir un code</button></div>`, el => $('#sv-ok', el).addEventListener('click', () => feuilleSauvegarde({ email: attente && attente.email }))));
+    } else if (serveur.session) planifierSauvegarde(1500);
+    window.addEventListener('online', () => planifierSauvegarde(1000));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && Date.now() - (sauvegarde.dernier || 0) > 60000) planifierSauvegarde(800);
+    });
+  }
+
   /* ---------- MOI (profil, réglages) ---------- */
   function rendrePlus() {
     const z = $('#plus-contenu');
@@ -2548,6 +2970,7 @@
         <div><b>${nbTresors}</b><span>trésors</span></div>
         <div><b>${etat.petales}</b><span>pétales</span></div>
       </div>
+      ${carteSauvegarde()}
       <button class="carte carte-recap" id="moi-recap" type="button">
         <div><p class="surtitre">Ce mois-ci</p><h2 class="titre-2">Voir mon récap</h2></div>
         <span class="fleche">${FLECHE}</span>
@@ -2593,6 +3016,9 @@
         </ul>
       </div>
       <div class="reglages">
+        ${(etat.copies || []).length ? `<button class="lien" id="voir-copies" type="button">Versions mises de côté (${etat.copies.length})</button>` : ''}
+        <button class="lien" id="telecharger-donnees" type="button">Télécharger mes données</button>
+        <a class="lien" href="${CONFIDENTIALITE}" target="_blank" rel="noopener">Confidentialité</a>
         <button class="lien" id="voir-chances" type="button">Voir les chances de l'enveloppe</button>
         <button class="lien" id="demo-pages" type="button">Démo : ajouter des pages d'exemple</button>
         <button class="lien" id="demo-lettres" type="button">Démo : faire arriver mes lettres</button>
@@ -2611,6 +3037,9 @@
       rendrePlus();
     });
     $('#voir-chances', z).addEventListener('click', montrerChances);
+    $('#telecharger-donnees', z).addEventListener('click', telechargerMesDonnees);
+    if ($('#voir-copies', z)) $('#voir-copies', z).addEventListener('click', feuilleCopies);
+    brancherCarteSauvegarde(z);
     $$('[data-theme-choix]', z).forEach(b => b.addEventListener('click', () => {
       themeChoisi = b.dataset.themeChoix || null;
       try { if (themeChoisi) localStorage.setItem('yori.theme', themeChoisi); else localStorage.removeItem('yori.theme'); } catch { /* rien */ }
@@ -2620,6 +3049,8 @@
     $('#reglage-cartes', z).addEventListener('change', e => { etat.profil.sansCartes = !e.target.checked; sauver(); });
     $('#reglage-humeur', z).addEventListener('change', e => {
       definirConsentHumeur(e.target.checked);
+      // Sans humeurs sur le téléphone, l'accord pour les sauvegarder n'a plus lieu d'être.
+      if (!e.target.checked && sauvegarde && serveur.session && sauvegarde.humeurs) sauvegarde.reglerHumeurs(false).catch(() => {});
       toast(e.target.checked ? 'Tes humeurs seront gardées' : 'Humeurs effacées');
     });
     $('#demo-pages', z).addEventListener('click', () => {
@@ -2629,8 +3060,10 @@
       toast(n ? `${n} pages d'exemple ajoutées` : 'Les pages d’exemple sont déjà là');
     });
     $('#revoir-accueil', z).addEventListener('click', () => { Object.assign(etat.profil, { onboardingFini: false, etape: null, premiereOuverte: false }); sauver(); onboarding.demarrer(); });
-    $('#reinit', z).addEventListener('click', () => {
+    $('#reinit', z).addEventListener('click', async () => {
       if (!confirm('Effacer toutes les pages et la collection de cette démo ?')) return;
+      // Avec une sauvegarde : on se déconnecte d'abord, pour que l'effacement ne parte pas sur le serveur.
+      if (sauvegarde && serveur.session) await sauvegarde.fermer();
       etat = etatInitial(); sauver(); onboarding.demarrer();
     });
   }
@@ -2743,8 +3176,10 @@
           <div class="ob-bas">
             <button class="bouton terracotta plein" id="ob-go" type="button">Ouvrir ma première enveloppe</button>
             <p class="ob-note">Gratuit, et sans créer de compte.</p>
+            ${comptesVisibles() && !serveur.session ? '<button class="lien ob-retrouver" id="ob-retrouver" type="button">J\'ai déjà un journal</button>' : ''}
           </div>`,
         z => {
+          if ($('#ob-retrouver', z)) $('#ob-retrouver', z).addEventListener('click', () => feuilleSauvegarde({ retrouver: true }));
           const go = () => (etat.profil.annee ? ouvrir() : etapes.age());
           $('#ob-go', z).addEventListener('click', go);
           $('#ob-enveloppe', z).addEventListener('click', go);
@@ -2866,4 +3301,5 @@
   }).catch(() => {});
   if (etat.profil.onboardingFini) { aller('accueil'); setTimeout(montrerCadeau, 500); }
   else onboarding.demarrer(true);
+  demarrerSauvegarde();
 })();
