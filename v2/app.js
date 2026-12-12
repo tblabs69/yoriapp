@@ -2559,12 +2559,11 @@
       </div>
       <div class="carte bientot">
         <div class="logo">${sceau(34)}<span>Yori<b>+</b></span><em>Bientôt</em></div>
-        <p class="discret">Yori reste gratuit, enveloppe du jour comprise. Plus tard, Yori+ ajoutera de quoi aller plus loin :</p>
+        <p class="discret">Yori reste gratuit, enveloppe du jour comprise. La sauvegarde de ton journal le sera aussi. Plus tard, Yori+ ajoutera de quoi décorer encore plus :</p>
         <ul class="avantages">
-          <li><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg><div><b>Une collection signée chaque mois</b><span>Dessinée par une artiste, à voir en entier avant de choisir.</span></div></li>
+          <li><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg><div><b>Une collection en plus chaque mois</b><span>À voir en entier avant de choisir, et à garder pour toujours.</span></div></li>
           <li><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 16l4.5-4 4 3.5 2.5-2 5 4"/></svg><div><b>Plus de Polaroïds</b><span>Plusieurs photos encadrées sur une même page.</span></div></li>
-          <li><svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5z"/><path d="M12 11v5M9.8 13.2L12 11l2.2 2.2"/></svg><div><b>Ton journal en sécurité</b><span>Sauvegarde et retrouvailles sur tous tes appareils.</span></div></li>
-          <li><svg viewBox="0 0 24 24"><path d="M6 4h9a3 3 0 0 1 3 3v13H9a3 3 0 0 1-3-3z"/><path d="M6 17a3 3 0 0 1 3-3h9"/></svg><div><b>Ton année en livre</b><span>Tes pages imprimées, à garder.</span></div></li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.2L16.5 4.5l3 3L8.2 18.8z"/><path d="M14.5 6.5l3 3"/></svg><div><b>Encore plus de papeterie</b><span>De nouvelles écritures, encres, masking tapes et fonds de page.</span></div></li>
         </ul>
       </div>
       <div class="reglages">

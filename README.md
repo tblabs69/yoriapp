@@ -4,7 +4,7 @@ YORI - Web POC (V1 Mockup)
 This repository contains a comprehensive web-based Proof of Concept (POC) for YORI, a mobile journaling application designed for Gen Z. It serves as an interactive mockup to demonstrate the core value proposition, user flow, and aesthetic "vibe" of the V1 product before full mobile development.
 
 🌸 About The Project
-YORI is a Zen-Gacha Journaling App. It combines the therapeutic benefits of journaling with the fun of collecting digital stationery (stickers, papers, washi tapes) created by human artists.
+YORI is a Zen-Gacha Journaling App. It combines the therapeutic benefits of journaling with the fun of collecting digital stationery (stickers, papers, washi tapes).
 
 Key Features Demonstrated in this POC:
 
@@ -15,8 +15,6 @@ Digital Scrapbooking: A tactile editor to write thoughts and decorate pages with
 Wellness Tracking: A "Pixel Year" mood tracker and emotional insights.
 
 Collection System: A "Pokedex" style gallery for collected assets.
-
-Ethical Stance: Simulates an ecosystem based on 100% human art (No AI).
 
 📱 Scope of this POC
 What this is:
