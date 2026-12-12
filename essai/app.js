@@ -2257,6 +2257,18 @@
     const p = etat.profil;
     let inscrite = false;
     try { inscrite = localStorage.getItem('yori_subscribed') === 'true'; } catch { /* rien */ }
+    // Avant tout le reste : prévenir quand une page existe en deux versions.
+    if ((etat.copies || []).length && p.copiesAVoir) {
+      const x = etat.copies[etat.copies.length - 1];
+      z.innerHTML = `<div class="carte suggestion">
+          <p class="surtitre">Rien n'est perdu</p>
+          <h2 class="titre-2">Deux versions d'une même page</h2>
+          <p class="discret">${x.de === 'lettre' ? 'Une lettre' : `Ta page du ${dateLongue(x.ref)}`} a été modifiée sur deux appareils. Yori a gardé les deux.</p>
+          <button class="bouton terracotta petit" id="sg-copies" type="button">Voir l'autre version</button>
+        </div>`;
+      $('#sg-copies', z).addEventListener('click', feuilleCopies);
+      return;
+    }
     if (!p.listeAttente && !inscrite && joursEcrits() >= 1) {
       z.innerHTML = `<div class="carte suggestion">
           <p class="surtitre">Bientôt sur ton téléphone</p>
@@ -2289,17 +2301,6 @@
           toast(navigator.onLine === false ? 'Pas de connexion pour l’instant. Réessaie un peu plus tard.' : 'Ça n’a pas marché cette fois. Réessaie dans un instant.');
         });
       });
-      return;
-    }
-    if ((etat.copies || []).length && p.copiesAVoir) {
-      const x = etat.copies[etat.copies.length - 1];
-      z.innerHTML = `<div class="carte suggestion">
-          <p class="surtitre">Rien n'est perdu</p>
-          <h2 class="titre-2">Deux versions d'une même page</h2>
-          <p class="discret">${x.de === 'lettre' ? 'Une lettre' : `Ta page du ${dateLongue(x.ref)}`} a été modifiée sur deux appareils. Yori a gardé les deux.</p>
-          <button class="bouton terracotta petit" id="sg-copies" type="button">Voir l'autre version</button>
-        </div>`;
-      $('#sg-copies', z).addEventListener('click', feuilleCopies);
       return;
     }
     if (comptesVisibles() && !serveur.session && !p.sauvegardeProposee && joursEcrits() >= 2) {
@@ -2777,7 +2778,7 @@
     if (!comptesVisibles()) return '';
     if (serveur.session) {
       return `<div class="carte sauvegarde-carte">
-          <div class="lc-entete"><div><p class="surtitre">Sauvegarde</p><h2 class="titre-2">Ton journal est à l'abri</h2></div>
+          <div class="lc-entete"><div><p class="surtitre">Sauvegarde</p><h2 class="titre-2">Journal à l'abri</h2></div>
             <button class="bouton petit" id="sv-gerer" type="button">Gérer</button></div>
           <p class="discret" id="sv-statut">${texteSauvegarde()}</p>
         </div>`;
@@ -2915,8 +2916,8 @@
     toast('On prépare ton fichier…');
     const enTexte = blob => new Promise(ok => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = () => ok(null); l.readAsDataURL(blob); });
     const photos = {};
-    const cles = new Set(etat.pages.flatMap(p => p.stickers.filter(x => estPhoto(x.id) || estPerso(x.id)).map(x => clePhoto(x.id))));
-    etat.persos.forEach(x => cles.add(x.cle));
+    const cles = window.YoriSauvegarde ? window.YoriSauvegarde.photosDe(etat)
+      : new Set([...etat.pages.flatMap(p => p.stickers.filter(x => estPhoto(x.id) || estPerso(x.id)).map(x => clePhoto(x.id))), ...etat.persos.map(x => x.cle)]);
     for (const c of cles) { const blob = await lirePhoto(c); if (blob) photos[c] = await enTexte(blob); }
     let compte = null;
     if (serveur && serveur.session) {
