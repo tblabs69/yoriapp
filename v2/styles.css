@@ -962,3 +962,63 @@ button.jour { border: 0; padding: 0; font: inherit; font-size: 11px; font-weight
 .rc-bulle { width: min(var(--t), 22dvh); height: min(var(--t), 22dvh); }
 .rc-bulle b { font-size: min(calc(var(--t) * .3), 6.6dvh); }
 @media (max-height: 640px) { .rc-contenu { gap: 10px; } .rc-podium img { max-height: 22dvh; } .rc-eventail .page { --pw: 86px !important; } }
+
+/* ---------- CARTES D'INSPIRATION ---------- */
+.oracle { position: relative; width: 100%; aspect-ratio: 5 / 8; container-type: inline-size; }
+.oracle img { display: block; width: 100%; height: 100%; }
+.oracle span { position: absolute; left: 0; right: 0; top: 88.2%; translate: 0 -50%; text-align: center; color: #F3DDA6; font-family: var(--titre); font-variation-settings: 'SOFT' 100; font-weight: 700; font-size: 8.3cqw; line-height: 1; white-space: nowrap; }
+.page .p-carte { width: calc(var(--pw) * .3); }
+.page .p-carte .oracle { filter: drop-shadow(0 calc(var(--pw) * .008) calc(var(--pw) * .014) rgba(40, 25, 15, .3)); }
+.page .p-carte img { filter: none; }
+.page .p-perso { width: calc(var(--pw) * .36); }
+.page .p-perso .photo-attente { display: block; width: 100%; aspect-ratio: 1; border-radius: 12px; background: rgba(150, 130, 110, .2); }
+
+.inspi { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; perspective: 1400px; }
+.inspi-carte { position: relative; width: min(230px, 58cqw, calc((100cqh - 110px) * .625)); aspect-ratio: 5 / 8; transform-style: preserve-3d; cursor: pointer; animation: inspiEntre .7s cubic-bezier(.3, 1.2, .5, 1) both; transition: rotate 0s; }
+.inspi-dos, .inspi-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 6%; transition: transform .8s cubic-bezier(.4, 0, .2, 1); box-shadow: 0 24px 50px rgba(0, 0, 0, .45); }
+.inspi-dos img { display: block; width: 100%; height: 100%; }
+.inspi-face { transform: rotateY(-180deg); }
+.inspi.visible .inspi-dos { transform: rotateY(180deg); }
+.inspi.visible .inspi-face { transform: rotateY(0deg); box-shadow: 0 24px 50px rgba(0, 0, 0, .45), 0 0 70px rgba(233, 199, 123, .35); }
+@keyframes inspiEntre { from { opacity: 0; translate: 0 60px; scale: .7; } }
+.inspi-question { margin: 0; max-width: 310px; min-height: 64px; text-align: center; font-family: var(--main); font-weight: 600; font-size: 27px; line-height: 1.15; color: #FFF5EB; opacity: 0; transition: opacity .5s ease .5s; text-wrap: balance; }
+.inspi.visible .inspi-question { opacity: 1; }
+.inspi-question.sombre { opacity: 1; color: var(--encre); margin: 4px auto 8px; min-height: 0; }
+.discret-plateau { visibility: hidden; }
+.detail-oracle { width: min(170px, 46vw); margin: 0 auto 14px; filter: drop-shadow(0 14px 22px rgba(60, 40, 20, .28)); }
+
+.segments { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container app (max-width: 360px) { .segment { font-size: 13px; padding: 10px 4px; } }
+.grille-oracles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+.case-oracle { display: block; width: 100%; transition: transform .15s ease; filter: drop-shadow(0 6px 10px rgba(60, 40, 20, .18)); }
+.case-oracle:active { transform: scale(.97); }
+.oracle.cachee { opacity: .38; filter: saturate(.5); }
+.grille-choix.cartes button { aspect-ratio: 5 / 8; padding: 4px; }
+.grille-choix.cartes img { width: 100%; height: 100%; object-fit: contain; }
+
+/* ---------- STICKERS CRÉÉS ---------- */
+.tuile-creer { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--terracotta); box-shadow: inset 0 0 0 1.5px var(--terracotta) !important; background: transparent !important; }
+.tuile-creer svg { width: 28px; height: 28px; }
+.tuile-creer small { font-size: 12.5px; font-weight: 800; }
+.choix-photo { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 4px; }
+.choix-photo .choix { width: 100%; background: var(--papier); box-shadow: none; }
+.choix-photo .choix small { display: block; margin-top: 3px; font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--encre-2); }
+.cp-icone { width: 46px; height: 46px; flex: none; border-radius: 14px; display: grid; place-items: center; background: var(--sakura-clair); color: var(--sakura-fonce); }
+.choix .cp-icone svg { width: 25px; height: 25px; color: inherit; }
+
+/* ---------- ATELIER DE DÉCOUPE ---------- */
+#ecran-decoupe { display: flex; flex-direction: column; background: var(--editeur-bg); }
+.dc-vide { width: 42px; }
+.dc-consigne { margin: 4px 20px 10px; text-align: center; font-weight: 700; font-size: 15px; line-height: 1.35; color: var(--encre); }
+.dc-zone { flex: 1; min-height: 0; margin: 0 14px; display: grid; place-items: center; border-radius: 18px; overflow: hidden; }
+.resultat .dc-zone { background: #F1E7D8; }
+#dc-toile { display: block; touch-action: none; cursor: crosshair; }
+.resultat #dc-toile { cursor: default; }
+.dc-bas { flex: none; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 480px; margin: 0 auto; padding: 12px 14px calc(14px + var(--bas-sur)); }
+.dc-bas .choix-ligne button { min-height: 38px; font-size: 13.5px; padding: 0 4px; }
+.dc-taille { display: flex; align-items: center; gap: 14px; padding: 4px 6px; font-weight: 800; font-size: 14px; }
+.dc-taille input { flex: 1; accent-color: var(--terracotta); height: 30px; }
+.dc-nom { width: 100%; height: 44px; padding: 0 18px; border: 1.5px solid var(--ligne); border-radius: 999px; background: var(--carte); color: var(--encre); font: 700 15px var(--texte); text-align: center; }
+.dc-nom:focus { outline: none; border-color: var(--terracotta); }
+.dc-actions { display: flex; gap: 8px; }
+.dc-actions .terracotta { flex: 1; }

@@ -2,10 +2,10 @@
   'use strict';
   // Juste après une mise à jour, le navigateur peut servir l'ancienne page avec le nouveau script :
   // on recharge une fois la page à jour plutôt que de démarrer à moitié.
-  if (!document.getElementById('ecran-recap')) {
+  if (!document.getElementById('ecran-decoupe')) {
     try {
-      if (!sessionStorage.getItem('yori.maj')) {
-        sessionStorage.setItem('yori.maj', '1');
+      if (!sessionStorage.getItem('yori.maj21')) {
+        sessionStorage.setItem('yori.maj21', '1');
         fetch(location.href, { cache: 'reload' }).catch(() => {}).finally(() => location.reload());
       }
     } catch { /* rien */ }
@@ -32,6 +32,8 @@
   const imgFond = id => `assets/fonds/${id}.webp`;
   const sticker = id => D.stickers.find(s => s.id === id);
   const fond = id => D.fonds.find(f => f.id === id);
+  const inspiration = id => D.inspirations.find(c => c.id === id);
+  const imgInspiration = id => `assets/cartes/${id}.svg`;
   const humeur = id => D.humeurs.find(h => h.id === id);
   const echappe = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -42,7 +44,11 @@
   const dateLongue = iso => dateDe(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const dateCourte = iso => dateDe(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
   const hachage = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const amorceDu = iso => D.amorces[hachage(iso) % D.amorces.length];
+  // La question de la carte tirée aujourd'hui passe devant les amorces habituelles.
+  const amorceDu = iso => {
+    const c = etat.carteDuJour && etat.carteDuJour.date === iso && inspiration(etat.carteDuJour.id);
+    return c ? c.question : D.amorces[hachage(iso) % D.amorces.length];
+  };
 
   /* ---------- ÉTAT ---------- */
   const etatInitial = () => ({
@@ -58,6 +64,9 @@
     collectionsFinies: [],
     cadeauxRecus: [],
     cadeauEnAttente: null,
+    inspirations: {},   // cartes d'inspiration : id -> nombre de fois reçue
+    carteDuJour: null,  // { date, id } : sa question guide la page du jour
+    persos: [],         // stickers créés à partir de photos : { cle, nom, date }
     lettres: [],        // lettres à soi-même : { id, ecrite, arrive, texte, ouverte }
     decouvertes: {},    // 'sticker:id' ou 'fond:id' -> date de la première fois
   });
@@ -72,6 +81,8 @@
   etat.collectionsFinies = etat.collectionsFinies || [];
   etat.cadeauxRecus = etat.cadeauxRecus || [];
   etat.lettres = etat.lettres || [];
+  etat.inspirations = etat.inspirations || {};
+  etat.persos = etat.persos || [];
   etat.decouvertes = etat.decouvertes || {};
   etat.pages = (etat.pages || []).filter(p => (p.texte || '').trim() || (p.stickers || []).length || p.humeur);
   // Un visuel retiré du catalogue ne doit rien casser : on nettoie ce qui y fait encore référence.
@@ -82,7 +93,7 @@
     etat.dernierTirage = (etat.dernierTirage || []).filter(t => (t.type === 'fond' ? fondsConnus : stickersConnus).has(t.id));
     etat.pages.forEach(p => {
       if (!fondsConnus.has(p.fond)) p.fond = 'coton';
-      p.stickers = (p.stickers || []).filter(x => x.id.startsWith('washi:') || x.id.startsWith('photo:') || stickersConnus.has(x.id));
+      p.stickers = (p.stickers || []).filter(x => x.id.startsWith('washi:') || x.id.startsWith('photo:') || x.id.startsWith('perso:') || (x.id.startsWith('carte:') && !!inspiration(x.id.slice(6))) || stickersConnus.has(x.id));
     });
   })();
   const sauver = () => { try { localStorage.setItem(STOCKAGE, JSON.stringify(etat)); } catch { /* mode privé : on continue sans */ } };
@@ -90,7 +101,10 @@
   /* ---------- PHOTOS ---------- */
   // Les photos vivent à part, dans IndexedDB (le localStorage serait vite plein). Une page ne garde que leur clé.
   const estPhoto = id => id.startsWith('photo:');
-  const clePhoto = id => id.slice(6);
+  const estPerso = id => id.startsWith('perso:');   // sticker créé par l'utilisatrice
+  const estCarte = id => id.startsWith('carte:');   // carte d'inspiration
+  const estCatalogue = id => !id.includes(':');     // sticker de la collection
+  const clePhoto = id => id.slice(6);               // même longueur pour photo:, perso: et carte:
   const photosURL = new Map();
   const basePhotos = new Promise((ok, ko) => {
     try {
@@ -113,7 +127,8 @@
   }
   // Au démarrage : on charge les photos des pages, et on oublie celles qu'aucune page n'utilise plus.
   async function chargerPhotos() {
-    const utilisees = new Set(etat.pages.flatMap(p => p.stickers.filter(x => estPhoto(x.id)).map(x => clePhoto(x.id))));
+    const utilisees = new Set(etat.pages.flatMap(p => p.stickers.filter(x => estPhoto(x.id) || estPerso(x.id)).map(x => clePhoto(x.id))));
+    etat.persos.forEach(x => utilisees.add(x.cle));
     const db = await basePhotos;
     await new Promise(ok => {
       const tx = db.transaction('photos', 'readwrite');
@@ -212,19 +227,29 @@
   const estWashi = id => id.startsWith('washi:');
   const visuelWashi = id => `<div class="washi w-${id.replace('washi:', '')}"></div>`;
 
+  const oracleHTML = c => `<div class="oracle"><img src="${imgInspiration(c.id)}" alt=""><span>${c.nom}</span></div>`;
+  const nomDe = id => {
+    if (estWashi(id)) return (D.washis.find(w => 'washi:' + w.id === id) || {}).nom;
+    if (estPhoto(id)) return 'Photo';
+    if (estCarte(id)) return (inspiration(clePhoto(id)) || {}).nom;
+    if (estPerso(id)) return (etat.persos.find(x => x.cle === clePhoto(id)) || { nom: 'Mon sticker' }).nom;
+    return (sticker(id) || {}).nom;
+  };
+
   function rendreSticker(s, editable) {
     const el = document.createElement('div');
-    el.className = 'p-sticker' + (estWashi(s.id) ? ' p-washi' : '') + (estPhoto(s.id) ? ' p-photo' : '');
+    el.className = 'p-sticker' + (estWashi(s.id) ? ' p-washi' : '') + (estPhoto(s.id) ? ' p-photo' : '') + (estPerso(s.id) ? ' p-perso' : '') + (estCarte(s.id) ? ' p-carte' : '');
     el.dataset.uid = s.uid;
     if (editable) {
-      const info = estWashi(s.id) ? D.washis.find(w => 'washi:' + w.id === s.id) : estPhoto(s.id) ? { nom: 'Photo' } : sticker(s.id);
       el.tabIndex = 0;
       el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', `${info ? info.nom : 'Sticker'} : flèches pour déplacer, + et − pour la taille, R pour tourner, Suppr pour retirer`);
+      el.setAttribute('aria-label', `${echappe(nomDe(s.id) || 'Sticker')} : flèches pour déplacer, + et − pour la taille, R pour tourner, Suppr pour retirer`);
     }
-    const url = estPhoto(s.id) && photosURL.get(clePhoto(s.id));
+    const url = (estPhoto(s.id) || estPerso(s.id)) && photosURL.get(clePhoto(s.id));
     const visuel = estWashi(s.id) ? visuelWashi(s.id)
       : estPhoto(s.id) ? `<div class="polaroid">${url ? `<img src="${url}" alt="">` : '<span class="photo-attente"></span>'}</div>`
+      : estPerso(s.id) ? (url ? `<img src="${url}" alt="">` : '<span class="photo-attente"></span>')
+      : estCarte(s.id) ? oracleHTML(inspiration(clePhoto(s.id)))
       : `<img src="${imgSticker(s.id)}" alt=""${editable ? '' : ' loading="lazy" decoding="async"'}>`;
     el.innerHTML = visuel + (editable ? `
       <button class="poignee suppr" type="button" aria-label="Retirer"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
@@ -241,7 +266,7 @@
 
   /* ---------- NAVIGATION ---------- */
   let ecranCourant = 'accueil';
-  const ECRANS_ONBOARDING = ['onboarding', 'ouverture', 'editeur', 'moment', 'recap'];
+  const ECRANS_ONBOARDING = ['onboarding', 'ouverture', 'editeur', 'moment', 'recap', 'decoupe'];
   function aller(nom) {
     if (!etat.profil.onboardingFini && !ECRANS_ONBOARDING.includes(nom)) return;
     $$('.ecran').forEach(e => { const actif = e.id === 'ecran-' + nom; e.classList.toggle('actif', actif); e.inert = !actif; });
@@ -472,14 +497,16 @@
     appliquerTirage(res, options.bonus); // acquis même si on ferme en cours de route
     suivre('enveloppe_ouverte', { type: options.premiere ? 'premiere' : options.bonus ? 'bonus' : 'jour' });
     const collectionsFinies = verifierCollections();
+    const carte = options.premiere ? null : tirerInspiration();
     res.forEach(t => { const i = new Image(); i.src = t.type === 'fond' ? imgFond(t.id) : imgSticker(t.id); });
-    ouverture = { res, index: 0, phase: 'enveloppe', onboarding: !!options.onboarding, collections: collectionsFinies };
+    ouverture = { res, carte, index: 0, phase: 'enveloppe', onboarding: !!options.onboarding, collections: collectionsFinies };
     $('#ouverture-fermer').hidden = !!options.onboarding;
 
     const ecran = $('#ecran-ouverture');
     ecran.classList.remove('halo');
     $('#ouverture-scene').innerHTML = `<div class="rayons" id="rayons"></div>${dessinEnveloppe()}`;
     $('#ouverture-plateau').innerHTML = res.map(() => '<div class="emplacement"></div>').join('');
+    $('#ouverture-plateau').classList.remove('discret-plateau');
     $('#ouverture-bas').innerHTML = `<button class="lien" id="btn-chances-ouv" type="button">Voir les chances</button>`;
     $('#btn-chances-ouv').addEventListener('click', montrerChances);
     consigne(options.bonus ? 'Ton enveloppe bonus' : 'Touche l’enveloppe', options.premiere ? `${D.cartesParEnveloppe} cartes, dont une rare offerte` : `${D.cartesParEnveloppe} cartes à l'intérieur`);
@@ -610,7 +637,7 @@
       tmp.innerHTML = miniTirage(t);
       if (emp) emp.replaceWith(tmp.firstElementChild);
       ouverture.index++;
-      if (ouverture.index >= ouverture.res.length) montrerBilan();
+      if (ouverture.index >= ouverture.res.length) { if (ouverture.carte) montrerInspiration(); else montrerBilan(); }
       else {
         ouverture.phase = 'cartes';
         consigne('Touche pour retourner', `${ouverture.index + 1} / ${ouverture.res.length}`);
@@ -655,6 +682,90 @@
       scene.appendChild(p);
       setTimeout(() => p.remove(), 1600);
     }
+  }
+
+  /* ---------- CARTES D'INSPIRATION ---------- */
+  // Une enveloppe sur trois en contient une (la toute première arrive avec la deuxième enveloppe).
+  // Ce qui manque sort d'abord ; une fois les douze réunies, une carte revient avec sa question.
+  function tirerInspiration() {
+    if (etat.profil.sansCartes) return null;
+    const aucune = !Object.keys(etat.inspirations).length;
+    if (!aucune && Math.random() >= D.chanceInspiration) return null;
+    const manquantes = D.inspirations.filter(c => !etat.inspirations[c.id]);
+    const choix = manquantes.length ? manquantes : D.inspirations;
+    const c = choix[Math.floor(Math.random() * choix.length)];
+    const nouvelle = !etat.inspirations[c.id];
+    if (nouvelle) noterDecouverte('sticker', `carte:${c.id}`);
+    etat.inspirations[c.id] = (etat.inspirations[c.id] || 0) + 1;
+    etat.carteDuJour = { date: aujourdhui(), id: c.id };
+    sauver();
+    [imgInspiration(c.id), imgInspiration('dos')].forEach(src => { const i = new Image(); i.src = src; });
+    return { ...c, nouvelle };
+  }
+
+  function montrerInspiration() {
+    const c = ouverture.carte;
+    ouverture.phase = 'inspiration';
+    $('#ouverture-plateau').classList.add('discret-plateau');
+    $('#ouverture-bas').innerHTML = '';
+    consigne('Et une carte d’inspiration', 'Touche pour la découvrir');
+    const scene = document.createElement('div');
+    scene.className = 'inspi';
+    scene.innerHTML = `<div class="inspi-carte"><div class="inspi-dos"><img src="${imgInspiration('dos')}" alt=""></div><div class="inspi-face">${oracleHTML(c)}</div></div>
+      <p class="inspi-question">${c.question}</p>`;
+    $('#ouverture-scene').appendChild(scene);
+    const carte = $('.inspi-carte', scene);
+    rendreActivable(carte, 'Découvrir la carte d’inspiration');
+    setTimeout(() => carte.focus({ preventScroll: true }), 300);
+    carte.addEventListener('click', () => {
+      if (scene.classList.contains('visible')) return;
+      scene.classList.add('visible');
+      carte.setAttribute('aria-label', `${c.nom} : ${c.question}`);
+      vibrer(20);
+      consigne('');
+      particules(24, ['#E9C77B', '#FBF0DC', '#EBA9B3']);
+      suivre('carte_decouverte', { nouvelle: c.nouvelle ? 'oui' : 'non' });
+      setTimeout(() => {
+        $('#ouverture-bas').innerHTML = `
+          <button class="bouton terracotta plein" id="in-ecrire" type="button">Y répondre dans ma page</button>
+          <button class="lien" id="in-plus-tard" type="button">La garder pour plus tard</button>`;
+        $('#in-ecrire').addEventListener('click', () => ecrireAvecCarte(c.id));
+        $('#in-plus-tard').addEventListener('click', () => { scene.remove(); $('#ouverture-plateau').classList.remove('discret-plateau'); montrerBilan(); });
+      }, 900);
+    });
+  }
+
+  // La carte se colle dans la page du jour et sa question s'ajoute au texte.
+  function ecrireAvecCarte(id) {
+    const c = inspiration(id);
+    const page = etat.pages.find(p => p.date === aujourdhui());
+    const dejaLa = page && page.stickers.some(x => x.id === `carte:${id}`);
+    ouvrirEditeur(aujourdhui(), dejaLa ? [] : `carte:${id}`);
+    const ta = $('textarea', edition.el);
+    if (!ta.value.includes(c.question)) {
+      ta.value = (ta.value.trim() ? ta.value.replace(/\s*$/, '') + '\n\n' : '') + c.question + '\n';
+      edition.page.texte = ta.value;
+      ajusterTexte();
+      modifie();
+    }
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  function detailInspiration(id) {
+    const c = inspiration(id), n = etat.inspirations[id];
+    ouvrirFeuille(`<div class="detail">
+        <div class="detail-oracle">${n ? oracleHTML(c) : `<div class="oracle"><img src="${imgInspiration('dos')}" alt=""></div>`}</div>
+        <span class="etiquette" style="--c:#C4934A">Carte d'inspiration</span>
+        <h3 style="margin-top:6px">${n ? c.nom : 'Encore à découvrir'}</h3>
+        ${n ? `<p class="inspi-question sombre">${c.question}</p>${histoire('sticker', `carte:${id}`, 1)}`
+            : '<p class="discret">Une enveloppe sur trois contient une carte d’inspiration. Celles qui te manquent sortent en premier.</p>'}
+        ${n ? '<div class="actions"><button class="bouton terracotta plein" id="d-ecrire" type="button">Y répondre dans ma page</button></div>' : ''}
+      </div>`, el => {
+      remplirSouvenirs(el, 'sticker', `carte:${id}`);
+      const b = $('#d-ecrire', el);
+      if (b) b.addEventListener('click', () => ecrireAvecCarte(id));
+    });
   }
 
   function montrerBilan() {
@@ -710,6 +821,7 @@
         <tr><td><span class="etiquette legendaire">Légendaire</span></td><td>${c.legendaire} %</td></tr>
       </table>
       <p class="discret">Dans chaque rareté, ce qui te manque a trois fois plus de chances de sortir. Une carte sur quatre est un fond, les autres sont des stickers. Si tu tombes sur un doublon, il devient des pétales, et avec les pétales tu choisis ce qui te manque.</p>
+      <p class="discret">En plus de ces cartes, une enveloppe sur trois contient une carte d'inspiration, avec une question pour ta page.</p>
       <button class="bouton plein" type="button" id="ok-chances">Compris</button>`,
       el => $('#ok-chances', el).addEventListener('click', fermerFeuille));
   }
@@ -1095,18 +1207,17 @@
 
   // Une photo gratuite par page. Si la page en a déjà une, on propose de la remplacer.
   let photoARemplacer = null;
+  const CISEAUX = '<svg viewBox="0 0 24 24"><circle cx="6.5" cy="6.5" r="2.7"/><circle cx="6.5" cy="17.5" r="2.7"/><path d="M8.8 8.1L20 17M8.8 15.9L20 7"/></svg>';
   function choisirPhoto() {
     const deja = edition.page.stickers.find(x => estPhoto(x.id));
     photoARemplacer = null;
-    if (!deja) { $('#editeur-photo').click(); return; }
-    ouvrirFeuille(`<h3>Une photo par page</h3>
-      <p class="discret">Pour l'instant, chaque page garde une photo. Avec Yori+, tu pourras en coller plusieurs.</p>
-      <div class="actions">
-        <button class="bouton terracotta plein" id="ph-remplacer" type="button">Remplacer ma photo</button>
-        <button class="lien" id="ph-garder" type="button">Garder celle-ci</button>
+    ouvrirFeuille(`<h3>Ajouter une photo</h3>
+      <div class="choix-photo">
+        <button type="button" class="choix" id="ph-decoupe"><i class="cp-icone">${CISEAUX}</i><span>En faire un sticker<small>Un ticket, une fleur, ton chat : tu l'entoures, il se découpe.</small></span>${FLECHE}</button>
+        <button type="button" class="choix" id="ph-polaroid"><i class="cp-icone"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="7" y="7" width="10" height="8" rx="1"/></svg></i><span>${deja ? 'Remplacer mon Polaroïd' : 'La coller en Polaroïd'}<small>${deja ? 'Chaque page garde un Polaroïd.' : 'Dans son cadre blanc, un par page.'}</small></span>${FLECHE}</button>
       </div>`, el => {
-      $('#ph-remplacer', el).addEventListener('click', () => { photoARemplacer = deja.uid; fermerFeuille(); $('#editeur-photo').click(); });
-      $('#ph-garder', el).addEventListener('click', fermerFeuille);
+      $('#ph-decoupe', el).addEventListener('click', () => { fermerFeuille(); choisirPourDecoupe('editeur'); });
+      $('#ph-polaroid', el).addEventListener('click', () => { photoARemplacer = deja ? deja.uid : null; fermerFeuille(); $('#editeur-photo').click(); });
     });
   }
   async function reduirePhoto(fichier) {
@@ -1149,7 +1260,13 @@
       return `<div class="titre-groupe">${c.nom}</div>
         <div class="grille-choix">${possedes.map(s => `<button type="button" data-id="${s.id}" aria-label="${echappe(s.nom)}"><img src="${imgSticker(s.id)}" alt=""></button>`).join('')}</div>`;
     }).join('');
-    ouvrirFeuille(`<h3>Stickers</h3><p class="discret">Touche pour coller, puis fais glisser. La poignée ronde sert à tourner et agrandir.</p>${washis}${html}`, el => {
+    const persos = `<div class="titre-groupe">Mes souvenirs</div>
+      <div class="grille-choix"><button type="button" class="tuile-creer" id="st-creer">${CISEAUX}<small>Créer</small></button>${[...etat.persos].reverse().map(x => `<button type="button" data-id="perso:${x.cle}" aria-label="${echappe(x.nom)}"><img src="${photosURL.get(x.cle) || ''}" alt=""></button>`).join('')}</div>`;
+    const mesCartes = D.inspirations.filter(c => etat.inspirations[c.id]);
+    const cartes = mesCartes.length ? `<div class="titre-groupe">Cartes d'inspiration</div>
+      <div class="grille-choix cartes">${mesCartes.map(c => `<button type="button" data-id="carte:${c.id}" aria-label="${c.nom}"><img src="${imgInspiration(c.id)}" alt=""></button>`).join('')}</div>` : '';
+    ouvrirFeuille(`<h3>Stickers</h3><p class="discret">Touche pour coller, puis fais glisser. La poignée ronde sert à tourner et agrandir.</p>${persos}${washis}${cartes}${html}`, el => {
+      $('#st-creer', el).addEventListener('click', () => { fermerFeuille(); choisirPourDecoupe('editeur'); });
       $$('[data-id]', el).forEach(b => b.addEventListener('click', () => { fermerFeuille(); ajouterSticker(b.dataset.id); }));
     });
   }
@@ -1238,6 +1355,43 @@
     });
   }
 
+  /* ---------- ATELIER : un souvenir devient un sticker ---------- */
+  let decoupeRetour = 'editeur';
+  function choisirPourDecoupe(retour) { decoupeRetour = retour; $('#decoupe-photo').click(); }
+  $('#decoupe-photo').addEventListener('change', async e => {
+    const fichier = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!fichier) return;
+    const url = URL.createObjectURL(fichier);
+    try {
+      const img = await chargerImage(url);
+      aller('decoupe');
+      window.YORI_DECOUPE.ouvrir(img, {
+        nom: `Souvenir du ${dateDe(aujourdhui()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`,
+        annuler: () => aller(decoupeRetour === 'editeur' && edition ? 'editeur' : 'collection'),
+        garder: async (blob, infos) => {
+          const cle = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+          await enregistrerPhoto(cle, blob);
+          etat.persos.push({ cle, nom: infos.nom, date: aujourdhui() });
+          noterDecouverte('sticker', `perso:${cle}`);
+          sauver();
+          suivre('sticker_cree', { forme: infos.forme, bord: infos.bord });
+          if (decoupeRetour === 'editeur' && edition) {
+            aller('editeur');
+            ajouterSticker(`perso:${cle}`);
+            const st = edition.page.stickers[edition.page.stickers.length - 1];
+            if (infos.ratio > 1.3) { st.s = 1.3 / infos.ratio; placerSticker($(`.p-sticker[data-uid="${st.uid}"]`, edition.el), st); modifie(); }
+            astuceEvenement('sticker');
+          } else {
+            aller('collection');
+            toast('Ton sticker rejoint tes souvenirs');
+          }
+        },
+      });
+    } catch { toast('Cette photo n’a pas pu être ouverte'); }
+    finally { URL.revokeObjectURL(url); }
+  });
+
   /* ---------- JOURNAL ---------- */
   const ICONE_PARTAGE = '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>';
   $('#journal-recap').addEventListener('click', () => { const d = new Date(); feuilleRecap(d.getFullYear(), d.getMonth()); });
@@ -1320,6 +1474,19 @@
           <div class="progression"><i style="width:${eus / items.length * 100}%"></i></div>
           <div class="grille-collection">${items.map(s => caseHTML(s, 'sticker')).join('')}</div></div>`;
       }).join('');
+    } else if (onglet === 'cartes') {
+      const n = D.inspirations.filter(c => etat.inspirations[c.id]).length;
+      zone.innerHTML = `<div class="serie">
+        <div class="serie-entete"><div><h2 class="titre-2">Cartes d'inspiration</h2><p class="discret">Une image, une question, et ta page commence.</p></div><span class="serie-compte">${n === D.inspirations.length ? '<em class="terminee">Terminée</em>' : `${n} / ${D.inspirations.length}`}</span></div>
+        <div class="progression"><i style="width:${n / D.inspirations.length * 100}%"></i></div>
+        <div class="grille-oracles">${D.inspirations.map(c => `<button type="button" class="case-oracle" data-c="${c.id}" aria-label="${etat.inspirations[c.id] ? c.nom : 'Carte à découvrir'}">${etat.inspirations[c.id] ? oracleHTML(c) : `<div class="oracle cachee"><img src="${imgInspiration('dos')}" alt=""></div>`}</button>`).join('')}</div></div>`;
+      $$('[data-c]', zone).forEach(b => b.addEventListener('click', () => detailInspiration(b.dataset.c)));
+    } else if (onglet === 'persos') {
+      zone.innerHTML = `<div class="serie">
+        <div class="serie-entete"><div><h2 class="titre-2">Mes souvenirs</h2><p class="discret">Un ticket, une fleur, un petit mot, ton chat : prends-le en photo, entoure-le du doigt, il devient un sticker.</p></div></div>
+        <div class="grille-collection persos"><button type="button" class="case tuile-creer" id="co-creer">${CISEAUX}<small>Créer</small></button>${[...etat.persos].reverse().map(x => `<button type="button" class="case case-perso" data-p="${x.cle}" aria-label="${echappe(x.nom)}"><img src="${photosURL.get(x.cle) || ''}" alt=""></button>`).join('')}</div></div>`;
+      $('#co-creer', zone).addEventListener('click', () => choisirPourDecoupe('collection'));
+      $$('[data-p]', zone).forEach(b => b.addEventListener('click', () => detailPerso(b.dataset.p)));
     } else {
       const items = [...D.fonds].sort((a, b) => ORDRE_RARETE[a.rarete] - ORDRE_RARETE[b.rarete]);
       zone.innerHTML = `<div class="serie">
@@ -1327,7 +1494,7 @@
         <div class="progression"><i style="width:${nbF / items.length * 100}%"></i></div>
         <div class="grille-collection fonds">${items.map(f => caseHTML(f, 'fond')).join('')}</div></div>`;
     }
-    $$('.case', zone).forEach(b => b.addEventListener('click', () => detail(b.dataset.type, b.dataset.id)));
+    $$('.case[data-type]', zone).forEach(b => b.addEventListener('click', () => detail(b.dataset.type, b.dataset.id)));
   }
 
   // Les pages où un visuel a servi, de la plus récente à la plus ancienne.
@@ -1344,6 +1511,42 @@
     if (n > 1) lignes.push(`${n} exemplaires`);
     return `<p class="discret histoire">${lignes.join(' · ')}</p>
       ${pages.length ? `<div class="titre-groupe" style="text-align:left">Revoir ces moments</div><div class="detail-souvenirs" id="d-souvenirs"></div>` : ''}`;
+  }
+
+  function remplirSouvenirs(el, type, id) {
+    const souvenirs = $('#d-souvenirs', el);
+    if (souvenirs) pagesAvec(type, id).forEach(p => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('aria-label', `Ouvrir la page du ${dateLongue(p.date)}`);
+      b.innerHTML = `<span class="ds-date">${dateCourte(p.date)}</span>`;
+      b.prepend(rendrePage(p, 66));
+      b.addEventListener('click', () => ouvrirEditeur(p.date));
+      souvenirs.appendChild(b);
+    });
+  }
+
+  function detailPerso(cle) {
+    const x = etat.persos.find(y => y.cle === cle), id = `perso:${cle}`;
+    if (!x) return;
+    ouvrirFeuille(`<div class="detail">
+        <div class="grand"><img src="${photosURL.get(cle) || ''}" alt=""></div>
+        <span class="etiquette" style="--c:var(--terracotta)">Mon souvenir</span>
+        <h3 style="margin-top:6px">${echappe(x.nom)}</h3>
+        ${histoire('sticker', id, 1).replace('Découvert le', 'Créé le')}
+        <div class="actions">
+          <button class="bouton terracotta plein" id="d-coller" type="button">Coller dans ma page</button>
+          <button class="lien" id="d-retirer" type="button">Retirer de mes souvenirs</button>
+        </div></div>`, el => {
+      remplirSouvenirs(el, 'sticker', id);
+      $('#d-coller', el).addEventListener('click', () => ouvrirEditeur(aujourdhui(), id));
+      const b = $('#d-retirer', el);
+      b.addEventListener('click', () => {
+        if (!b.dataset.sur) { b.dataset.sur = '1'; b.textContent = 'Touche encore pour le retirer. Tes pages, elles, le gardent.'; return; }
+        etat.persos = etat.persos.filter(y => y.cle !== cle);
+        sauver(); fermerFeuille(); rendreCollection();
+      });
+    });
   }
 
   function detail(type, id) {
@@ -1363,16 +1566,7 @@
               : `<button class="bouton plein" id="d-echanger" type="button" ${etat.petales < cout ? 'disabled' : ''}>Choisir pour ${cout} pétales</button>
                  <p class="discret" style="font-size:13px">Tu as ${etat.petales} pétales.</p>`}
         </div></div>`, el => {
-      const souvenirs = $('#d-souvenirs', el);
-      if (souvenirs) pagesAvec(type, id).forEach(p => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.setAttribute('aria-label', `Ouvrir la page du ${dateLongue(p.date)}`);
-        b.innerHTML = `<span class="ds-date">${dateCourte(p.date)}</span>`;
-        b.prepend(rendrePage(p, 66));
-        b.addEventListener('click', () => ouvrirEditeur(p.date));
-        souvenirs.appendChild(b);
-      });
+      remplirSouvenirs(el, type, id);
       const u = $('#d-utiliser', el);
       if (u) u.addEventListener('click', () => {
         if (type === 'fond') {
@@ -1571,6 +1765,39 @@
           ctx.drawImage(source, -source.width * k / 2, -h / 2 + pad + cote / 2 - source.height * k / 2, source.width * k, source.height * k);
           ctx.restore();
         }
+      } else if (estCarte(s.id)) {
+        const c = inspiration(clePhoto(s.id));
+        const im = await chargerImage(imgInspiration(c.id)).catch(() => null);
+        if (im) {
+          const w = W * 0.3, h = w * 1.6;
+          ctx.shadowColor = 'rgba(40, 25, 15, .3)'; ctx.shadowBlur = W * 0.014; ctx.shadowOffsetY = W * 0.008;
+          ctx.drawImage(im, -w / 2, -h / 2, w, h);
+          ctx.shadowColor = 'transparent';
+          ctx.fillStyle = '#F3DDA6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.font = `700 ${w * 0.083}px 'Fraunces', serif`;
+          ctx.fillText(c.nom, 0, -h / 2 + h * 0.882);
+          ctx.textAlign = 'left';
+        }
+      } else if (estPerso(s.id)) {
+        const url = photosURL.get(clePhoto(s.id));
+        let im = url ? await chargerImage(url).catch(() => null) : null;
+        if (im) {
+          const w = W * 0.36, h = w * im.height / im.width;
+          if (opts.flouPhotos) { // la silhouette reste, l'intérieur devient une tache de couleurs
+            const petit = document.createElement('canvas'), net = document.createElement('canvas');
+            petit.width = 8; petit.height = Math.max(4, Math.round(8 * im.height / im.width));
+            petit.getContext('2d').drawImage(im, 0, 0, petit.width, petit.height);
+            net.width = im.width; net.height = im.height;
+            const nc = net.getContext('2d');
+            nc.drawImage(im, 0, 0);
+            nc.globalCompositeOperation = 'source-in';
+            nc.imageSmoothingEnabled = true;
+            nc.drawImage(petit, 0, 0, net.width, net.height);
+            im = net;
+          }
+          ctx.shadowColor = 'rgba(40, 25, 15, .28)'; ctx.shadowBlur = W * 0.012; ctx.shadowOffsetY = W * 0.008;
+          ctx.drawImage(im, -w / 2, -h / 2, w, h);
+        }
       } else {
         const im = await chargerImage(imgSticker(s.id)).catch(() => null);
         if (im) {
@@ -1617,7 +1844,7 @@
   };
   function partagerPage(page) {
     const choix = { flou: true, humeur: false, flouPhotos: false };
-    const aPhoto = page.stickers.some(x => estPhoto(x.id));
+    const aPhoto = page.stickers.some(x => estPhoto(x.id) || estPerso(x.id));
     ouvrirFeuille(`<h3>Partager ma page</h3>
       <p class="discret">Voici l'image telle qu'elle partira.</p>
       <div class="apercu-partage"><img id="ap-img" alt="Aperçu de l'image partagée"></div>
@@ -1703,7 +1930,7 @@
     const humeurs = {}, stickers = {};
     pages.forEach(p => {
       if (p.humeur) humeurs[p.humeur] = (humeurs[p.humeur] || 0) + 1;
-      p.stickers.forEach(s => { if (!estWashi(s.id) && !estPhoto(s.id)) stickers[s.id] = (stickers[s.id] || 0) + 1; });
+      p.stickers.forEach(s => { if (estCatalogue(s.id)) stickers[s.id] = (stickers[s.id] || 0) + 1; });
     });
     const top = Object.entries(stickers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
     const nom = new Date(an, mois, 1).toLocaleDateString('fr-FR', { month: 'long' });
@@ -1744,7 +1971,7 @@
     st.pages.forEach(p => { fonds[p.fond] = (fonds[p.fond] || 0) + 1; });
     const fondsTries = Object.entries(fonds).sort((a, b) => b[1] - a[1]).map(([id]) => id).filter(id => fond(id));
     const comptes = {};
-    st.pages.forEach(p => p.stickers.forEach(x => { if (!estWashi(x.id) && !estPhoto(x.id)) comptes[x.id] = (comptes[x.id] || 0) + 1; }));
+    st.pages.forEach(p => p.stickers.forEach(x => { if (estCatalogue(x.id)) comptes[x.id] = (comptes[x.id] || 0) + 1; }));
     const collage = Object.keys(comptes).sort((a, b) => comptes[b] - comptes[a]).slice(0, 5);
     const totalHumeurs = Object.values(st.humeurs).reduce((a, b) => a + b, 0);
     const POSES = [[50, 46, 34, -6], [22, 30, 24, -14], [78, 28, 24, 12], [24, 74, 22, 9], [76, 72, 22, -10]];
@@ -2321,6 +2548,10 @@
           </div>
         </div>
         <label class="reglage interrupteur">
+          <span>Cartes d'inspiration<small>De temps en temps dans ton enveloppe : une image et une question pour ta page. Aucune prédiction.</small></span>
+          <input type="checkbox" id="reglage-cartes" ${etat.profil.sansCartes ? '' : 'checked'}>
+        </label>
+        <label class="reglage interrupteur">
           <span>Garder mes humeurs<small>Elles colorent ton calendrier et restent sur ce téléphone. Désactiver efface celles déjà enregistrées.</small></span>
           <input type="checkbox" id="reglage-humeur" ${etat.profil.consentHumeur ? 'checked' : ''}>
         </label>
@@ -2330,7 +2561,7 @@
         <p class="discret">Yori reste gratuit, enveloppe du jour comprise. Plus tard, Yori+ ajoutera de quoi aller plus loin :</p>
         <ul class="avantages">
           <li><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg><div><b>Une collection signée chaque mois</b><span>Dessinée par une artiste, à voir en entier avant de choisir.</span></div></li>
-          <li><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 16l4.5-4 4 3.5 2.5-2 5 4"/></svg><div><b>Plus de photos</b><span>Plusieurs photos par page, et tes photos détourées en stickers.</span></div></li>
+          <li><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 16l4.5-4 4 3.5 2.5-2 5 4"/></svg><div><b>Plus de Polaroïds</b><span>Plusieurs photos encadrées sur une même page.</span></div></li>
           <li><svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5z"/><path d="M12 11v5M9.8 13.2L12 11l2.2 2.2"/></svg><div><b>Ton journal en sécurité</b><span>Sauvegarde et retrouvailles sur tous tes appareils.</span></div></li>
           <li><svg viewBox="0 0 24 24"><path d="M6 4h9a3 3 0 0 1 3 3v13H9a3 3 0 0 1-3-3z"/><path d="M6 17a3 3 0 0 1 3-3h9"/></svg><div><b>Ton année en livre</b><span>Tes pages imprimées, à garder.</span></div></li>
         </ul>
@@ -2360,6 +2591,7 @@
       appliquerTheme(); rendrePlus();
     }));
     $$('[data-rappel]', z).forEach(b => b.addEventListener('click', () => { etat.profil.rappel = b.dataset.rappel || null; sauver(); rendrePlus(); }));
+    $('#reglage-cartes', z).addEventListener('change', e => { etat.profil.sansCartes = !e.target.checked; sauver(); });
     $('#reglage-humeur', z).addEventListener('change', e => {
       definirConsentHumeur(e.target.checked);
       toast(e.target.checked ? 'Tes humeurs seront gardées' : 'Humeurs effacées');
@@ -2603,6 +2835,7 @@
     if (!photosURL.size) return;
     if (ecranCourant === 'accueil') rendreAccueil();
     if (ecranCourant === 'journal') rendreJournal();
+    if (ecranCourant === 'collection') rendreCollection();
     if (ecranCourant === 'editeur' && edition) monterPageEditeur();
   }).catch(() => {});
   if (etat.profil.onboardingFini) { aller('accueil'); setTimeout(montrerCadeau, 500); }

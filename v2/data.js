@@ -3,6 +3,7 @@
 window.YORI_DATA = {
   chances: { commun: 75, rare: 20, legendaire: 5 },
   cartesParEnveloppe: 3,
+  chanceInspiration: 1 / 3, // une enveloppe sur trois contient aussi une carte d'inspiration
   petalesParDoublon: { commun: 5, rare: 15, legendaire: 40 },
   coutEchange: { commun: 25, rare: 80, legendaire: 250 },
 
@@ -300,5 +301,21 @@ window.YORI_DATA = {
     'Aujourd’hui, j’ai appris',
     'Merci à… pour…',
     'Le meilleur moment de ma journée :',
+  ],
+
+  // Cartes d'inspiration : une image et une question, jamais une prédiction.
+  inspirations: [
+    { id: 'la_lune', nom: 'La Lune', question: 'Qu’est-ce que tu gardes pour toi en ce moment ?' },
+    { id: 'la_cle', nom: 'La Clé', question: 'Quelle porte aimerais-tu ouvrir cette année ?' },
+    { id: 'le_jardin', nom: 'Le Jardin', question: 'Qu’aimerais-tu voir grandir dans ta vie ?' },
+    { id: 'la_luciole', nom: 'La Luciole', question: 'Quelle petite chose a illuminé ta journée ?' },
+    { id: 'la_maree', nom: 'La Marée', question: 'Qu’aimerais-tu laisser partir ?' },
+    { id: 'le_miroir', nom: 'Le Miroir', question: 'Qu’est-ce que tu aimes chez toi, ces temps-ci ?' },
+    { id: 'la_bougie', nom: 'La Bougie', question: 'Qu’est-ce qui te réchauffe le cœur en ce moment ?' },
+    { id: 'la_constellation', nom: 'La Constellation', question: 'Qui fait briller tes journées ?' },
+    { id: 'la_tasse', nom: 'La Tasse', question: 'Quel petit rituel te fait du bien ?' },
+    { id: 'le_papillon', nom: 'Le Papillon', question: 'Qu’est-ce qui a changé en toi cette année ?' },
+    { id: 'la_lettre', nom: 'La Lettre', question: 'À qui aimerais-tu dire merci ?' },
+    { id: 'le_soleil', nom: 'Le Soleil', question: 'De quoi as-tu envie de te réjouir aujourd’hui ?' },
   ],
 };

@@ -8,8 +8,8 @@
   <link rel="preload" href="polices/caveat.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="polices/fraunces.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="polices/nunito.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="polices.css?v=20">
-  <link rel="stylesheet" href="styles.css?v=20">
+  <link rel="stylesheet" href="polices.css?v=21">
+  <link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body>
   <div class="app" id="app">
@@ -58,6 +58,8 @@
       <div class="segments" role="tablist">
         <button class="segment actif" data-onglet="stickers" type="button" role="tab" aria-selected="true">Stickers</button>
         <button class="segment" data-onglet="fonds" type="button" role="tab" aria-selected="false">Fonds</button>
+        <button class="segment" data-onglet="cartes" type="button" role="tab" aria-selected="false">Cartes</button>
+        <button class="segment" data-onglet="persos" type="button" role="tab" aria-selected="false">À moi</button>
       </div>
       <div id="collection-contenu"></div>
     </section>
@@ -127,6 +129,19 @@
       <div class="ouverture-bas" id="ouverture-bas"></div>
     </section>
 
+    <!-- ATELIER DE DÉCOUPE (plein écran) -->
+    <section class="ecran ecran-plein" id="ecran-decoupe">
+      <div class="editeur-barre">
+        <button class="bouton-icone" id="dc-retour" type="button" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="editeur-milieu"><span class="editeur-date">Nouveau sticker</span></div>
+        <span class="dc-vide"></span>
+      </div>
+      <p class="dc-consigne" id="dc-consigne" role="status" aria-live="polite"></p>
+      <div class="dc-zone" id="dc-zone"><canvas id="dc-toile"></canvas></div>
+      <div class="dc-bas" id="dc-bas"></div>
+    </section>
+    <input type="file" id="decoupe-photo" accept="image/*" hidden>
+
     <!-- RÉCAP DU MOIS (plein écran, en histoire) -->
     <section class="ecran ecran-plein" id="ecran-recap" aria-label="Récap du mois">
       <div class="rc-barres" id="rc-barres" aria-hidden="true"></div>
@@ -186,7 +201,8 @@
     </div>
   </div>
 
-  <script src="data.js?v=20"></script>
-  <script src="app.js?v=20"></script>
+  <script src="data.js?v=21"></script>
+  <script src="decoupe.js?v=21"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>
