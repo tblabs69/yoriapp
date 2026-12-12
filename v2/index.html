@@ -4,12 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F5EEE3">
+  <meta name="apple-mobile-web-app-title" content="Yori">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icones/icone-180.png">
   <title>Yori</title>
   <link rel="preload" href="polices/caveat.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="polices/fraunces.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="polices/nunito.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="polices.css?v=30">
-  <link rel="stylesheet" href="styles.css?v=30">
+  <link rel="stylesheet" href="polices.css?v=31">
+  <link rel="stylesheet" href="styles.css?v=31">
 </head>
 <body>
   <div class="app" id="app">
@@ -25,13 +28,16 @@
         <button class="bouton-icone" id="btn-theme" type="button" aria-label="Changer de thème"></button>
       </header>
       <div id="accueil-lettre"></div>
+      <div id="accueil-retour"></div>
       <div id="accueil-enveloppe"></div>
       <div id="accueil-page"></div>
-      <div id="accueil-suggestion"></div>
+      <div id="accueil-projet"></div>
+      <div id="accueil-rituel"></div>
       <div id="accueil-souvenir"></div>
       <div id="accueil-recap"></div>
-      <div id="accueil-mois"></div>
       <div id="accueil-bonus"></div>
+      <div id="accueil-suggestion"></div>
+      <div id="accueil-mois"></div>
     </section>
 
     <!-- JOURNAL -->
@@ -39,10 +45,11 @@
       <header class="entete entete-ligne">
         <div>
           <p class="surtitre" id="journal-compte"></p>
-          <h1 class="titre">Mon journal</h1>
+          <h1 class="titre" id="journal-titre">Mon journal</h1>
         </div>
         <button class="bouton contour petit" id="journal-recap" type="button">Récap</button>
       </header>
+      <div id="journal-carnet"></div>
       <div id="journal-grille" class="grille-pages"></div>
     </section>
 
@@ -99,8 +106,8 @@
           Fond
         </button>
         <button class="outil" data-outil="ecriture" type="button">
-          <svg viewBox="0 0 24 24"><path d="M5 19l3.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M14 6.5l3 3"/><path d="M13 20h7"/></svg>
-          Écriture
+          <svg viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg>
+          Texte
         </button>
         <button class="outil" data-outil="humeur" type="button">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/><path d="M9 10h.01M15 10h.01"/></svg>
@@ -114,6 +121,24 @@
           <svg viewBox="0 0 24 24"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17 7l1.4-1.4M19 12h2"/><path d="M9 17h6M10 20h4"/><path d="M8 13a4 4 0 1 1 8 0c0 1.3-.7 2.2-1.5 3h-5C8.7 15.2 8 14.3 8 13z"/></svg>
           Idée
         </button>
+      </div>
+    </section>
+
+    <!-- RELIRE UNE PAGE (plein écran) -->
+    <section class="ecran ecran-plein" id="ecran-lecture" aria-label="Relire une page">
+      <div class="editeur-barre">
+        <button class="bouton-icone" id="lecture-retour" type="button" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="editeur-milieu"><span class="editeur-date" id="lecture-titre" aria-live="polite"></span></div>
+        <button class="bouton petit" id="lecture-modifier" type="button">Modifier</button>
+      </div>
+      <div class="lecture-zone" id="lecture-zone"></div>
+      <div class="lecture-bas">
+        <button class="bouton-icone" id="lecture-prec" type="button" aria-label="Page précédente"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="lecture-actions">
+          <button class="bouton contour petit" id="lecture-partager" type="button">Partager</button>
+          <button class="lien" id="lecture-masquer" type="button">Ne plus me la montrer</button>
+        </div>
+        <button class="bouton-icone" id="lecture-suiv" type="button" aria-label="Page suivante"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
     </section>
 
@@ -201,10 +226,11 @@
     </div>
   </div>
 
-  <script src="data.js?v=30"></script>
-  <script src="decoupe.js?v=30"></script>
-  <script src="serveur.js?v=30"></script>
-  <script src="sauvegarde.js?v=30"></script>
-  <script src="app.js?v=30"></script>
+  <script src="data.js?v=31"></script>
+  <script src="decoupe.js?v=31"></script>
+  <script src="mesure.js?v=31"></script>
+  <script src="serveur.js?v=31"></script>
+  <script src="sauvegarde.js?v=31"></script>
+  <script src="app.js?v=31"></script>
 </body>
 </html>

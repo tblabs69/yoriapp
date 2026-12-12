@@ -2,10 +2,10 @@
   'use strict';
   // Juste après une mise à jour, le navigateur peut servir l'ancienne page avec le nouveau script :
   // on recharge une fois la page à jour plutôt que de démarrer à moitié.
-  if (!document.getElementById('ecran-decoupe')) {
+  if (!document.getElementById('ecran-lecture') || !(window.YORI_DATA || {}).ateliers) {
     try {
-      if (!sessionStorage.getItem('yori.maj21')) {
-        sessionStorage.setItem('yori.maj21', '1');
+      if (!sessionStorage.getItem('yori.maj31')) {
+        sessionStorage.setItem('yori.maj31', '1');
         fetch(location.href, { cache: 'reload' }).catch(() => {}).finally(() => location.reload());
       }
     } catch { /* rien */ }
@@ -25,6 +25,10 @@
       return localStorage.getItem('yori.outils') === '1';
     } catch { return false; }
   })();
+
+  // Le serveur de Yori (Supabase). La clé ci-dessous est la clé publique : elle permet d'ajouter une adresse
+  // à la liste d'attente, un vote ou un compteur, jamais de lire quoi que ce soit.
+  const SERVEUR = { url: 'https://evjrfgwwmbmaszwdsong.supabase.co', cle: 'sb_publishable_soMdgMRZLMmKKYaq452gGQ_LJMFXKsw' };
 
   const RARETES = {
     commun: { nom: 'Commun', couleur: 'var(--commun)' },
@@ -80,6 +84,10 @@
     lettres: [],        // lettres à soi-même : { id, ecrite, arrive, texte, ouverte }
     decouvertes: {},    // 'sticker:id' ou 'fond:id' -> date de la première fois
     copies: [],         // versions mises de côté quand une page a changé sur deux appareils
+    carnet: { nom: '', couv: 'terracotta', gagnees: [] },   // le nom et la couverture du journal
+    projet: { etapes: {}, recompense: false, ferme: false }, // « Mes premiers souvenirs » : étape -> date de la page
+    ateliers: {},       // collection -> nombre de paliers déjà annoncés
+    rituels: {},        // { dimanche, mois, bilan } : la dernière fois, pour ne proposer qu'une fois
   });
   function profilInitial() {
     return { onboardingFini: false, etape: null, premiereOuverte: false, refuse: false, annee: null, mineure: false, pseudo: '', intention: null, rappel: null, consentHumeur: false };
@@ -96,6 +104,13 @@
   etat.persos = etat.persos || [];
   etat.decouvertes = etat.decouvertes || {};
   etat.copies = etat.copies || []; // versions mises de côté quand une page a changé sur deux appareils
+  function completerEtat() { // les nouveautés arrivent aussi dans les journaux commencés avant elles
+    etat.carnet = Object.assign({ nom: '', couv: 'terracotta', gagnees: [] }, etat.carnet || {});
+    etat.projet = Object.assign({ etapes: {}, recompense: false, ferme: false }, etat.projet || {});
+    etat.ateliers = etat.ateliers || {};
+    etat.rituels = etat.rituels || {};
+  }
+  completerEtat();
   etat.pages = (etat.pages || []).filter(p => (p.texte || '').trim() || (p.stickers || []).length || p.humeur);
   // Un visuel retiré du catalogue ne doit rien casser : on nettoie ce qui y fait encore référence.
   (() => {
@@ -105,13 +120,33 @@
     etat.dernierTirage = (etat.dernierTirage || []).filter(t => (t.type === 'fond' ? fondsConnus : stickersConnus).has(t.id));
     etat.pages.forEach(p => {
       if (!fondsConnus.has(p.fond)) p.fond = 'coton';
-      p.stickers = (p.stickers || []).filter(x => x.id.startsWith('washi:') || x.id.startsWith('photo:') || x.id.startsWith('perso:') || (x.id.startsWith('carte:') && !!inspiration(x.id.slice(6))) || stickersConnus.has(x.id));
+      p.stickers = (p.stickers || []).filter(x => x.id.startsWith('washi:') || x.id === 'texte:bloc' || x.id.startsWith('photo:') || x.id.startsWith('perso:') || (x.id.startsWith('carte:') && !!inspiration(x.id.slice(6))) || stickersConnus.has(x.id));
     });
   })();
   const sauverIci = () => { try { localStorage.setItem(STOCKAGE, JSON.stringify(etat)); } catch { /* mode privé : on continue sans */ } };
   // Chaque enregistrement sur le téléphone prévient la sauvegarde en ligne, s'il y en a une (voir plus bas).
   let apresSauver = null;
   const sauver = () => { sauverIci(); if (apresSauver) apresSauver(); };
+
+  /* ---------- CE QU'IL Y A SUR UNE PAGE ---------- */
+  // Un bloc de texte est rangé avec les stickers : il se déplace, se tourne et se sauvegarde comme eux.
+  // { id: 'texte:bloc', t: texte, q: question au-dessus, w: largeur, k: taille, p: écriture, e: encre, f: papier, a: alignement, m: titre de modèle }
+  const estBloc = id => id === 'texte:bloc';
+  const blocEcrit = s => !!(s.t || '').trim();
+  const blocsDe = p => p.stickers.filter(s => estBloc(s.id));
+  const decosDe = p => p.stickers.filter(s => !estBloc(s.id));
+  // Tout le texte d'une page, blocs compris, de haut en bas (sans les titres posés par un modèle).
+  const texteDe = p => [p.texte, ...blocsDe(p).filter(s => !s.m).sort((a, b) => a.y - b.y).map(s => s.t || '')].map(t => t.trim()).filter(Boolean).join('\n');
+  const remplie = p => !!(p.texte.trim() || p.stickers.some(s => !estBloc(s.id) || (blocEcrit(s) && !s.m)));
+  // Une vraie création : elle a écrit, décoré ou ajouté quelque chose elle-même. Un collage posé tout seul
+  // à la sortie de l'enveloppe (page.auto) reste une page commencée, pas une page créée.
+  const creee = p => remplie(p) && !p.auto;
+  // Les questions sans réponse et les titres posés sur une page restée vide s'en vont au moment de ranger.
+  function nettoyerPage(p) {
+    p.stickers = p.stickers.filter(s => !estBloc(s.id) || blocEcrit(s));
+    if (!remplie(p)) p.stickers = p.stickers.filter(s => !estBloc(s.id));
+    return p;
+  }
 
   /* ---------- PHOTOS ---------- */
   // Les photos vivent à part, dans IndexedDB (le localStorage serait vite plein). Une page ne garde que leur clé.
@@ -161,12 +196,26 @@
     });
   }
 
-  /* ---------- MESURE D'AUDIENCE ---------- */
-  // Des événements anonymes, jamais le contenu des pages. Rien ne part tant qu'aucun outil de mesure
-  // (Plausible ou équivalent, sans cookie) n'est branché sur la page.
-  function suivre(nom, props) {
-    try { if (typeof window.plausible === 'function') window.plausible(nom, props ? { props } : undefined); } catch { /* rien */ }
-  }
+  /* ---------- COMPTER LES RETOURS ---------- */
+  // Des compteurs anonymes, jamais le contenu des pages ni de quoi reconnaître quelqu'un (voir mesure.js).
+  // Rien ne part depuis une copie d'essai, avec les outils de test, ou si le navigateur demande de ne pas suivre.
+  const MESURE_ICI = ['getyori.app', 'www.getyori.app', 'tblabs69.github.io'].includes(location.hostname)
+    && !OUTILS_DE_TEST && !/\/essai\//.test(location.pathname)
+    && !navigator.globalPrivacyControl && navigator.doNotTrack !== '1';
+  const mesure = window.YoriMesure ? window.YoriMesure.creer({
+    lire: () => JSON.parse(localStorage.getItem('yori.mesure')),
+    ecrire: v => localStorage.setItem('yori.mesure', JSON.stringify(v)),
+    aujourdhui, actif: MESURE_ICI,
+    envoyer: (semaine, etapes, profil) => fetch(`${SERVEUR.url}/rest/v1/rpc/compter_etapes`, {
+      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
+      headers: { apikey: SERVEUR.cle, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_semaine: semaine, p_etapes: etapes, p_profil: profil }),
+    }).then(r => { if (!r.ok) throw new Error('refus ' + r.status); }),
+  }) : null;
+  // La première fois que quelque chose est essayé (une photo, une lettre, un bloc de texte…).
+  const suivre = nom => { try { if (mesure) mesure.essai(nom); } catch { /* rien */ } };
+  // Un niveau d'usage du jour : 'collection' (une enveloppe), 'creation' (une page), 'attachement' (relire, une lettre, un récap).
+  const noterNiveau = niveau => { try { if (mesure) mesure.noter(niveau); } catch { /* rien */ } };
 
   /* ---------- PETITS OUTILS UI ---------- */
   let minuterieToast;
@@ -178,8 +227,11 @@
     minuterieToast = setTimeout(() => t.classList.remove('visible'), 2200);
   }
 
-  let focusAvantFeuille = null;
-  function ouvrirFeuille(html, monter) {
+  let focusAvantFeuille = null, surFermeture = null;
+  const prevenirFermeture = () => { const g = surFermeture; surFermeture = null; if (g) g(); };
+  function ouvrirFeuille(html, monter, { fermeture = null } = {}) {
+    prevenirFermeture();
+    surFermeture = fermeture;
     const f = $('#feuille');
     if (!f.classList.contains('visible')) focusAvantFeuille = document.activeElement;
     $('#feuille-contenu').innerHTML = html;
@@ -194,6 +246,7 @@
   function fermerFeuille() {
     const f = $('#feuille');
     const etaitOuverte = f.classList.contains('visible');
+    prevenirFermeture();
     $('#voile').classList.remove('visible');
     f.classList.remove('visible');
     f.inert = true;
@@ -232,11 +285,11 @@
       <div class="p-date">${dateLongue(page.date)}</div>
       ${h ? `<div class="p-humeur" style="--c:${h.couleur}">${h.nom}</div>` : ''}
       ${editable
-        ? `<textarea class="p-texte" placeholder="${echappe(amorceDu(page.date))}" spellcheck="false">${echappe(page.texte)}</textarea>`
+        ? `<textarea class="p-texte" aria-label="Le texte de ma page" placeholder="${echappe(blocsDe(page).length ? '' : amorceDu(page.date))}" spellcheck="false">${echappe(page.texte)}</textarea>`
         : `<div class="p-texte">${echappe(page.texte)}</div>`}
       <div class="p-stickers"></div>`;
     const couche = $('.p-stickers', el);
-    page.stickers.forEach(s => couche.appendChild(rendreSticker(s, editable)));
+    page.stickers.forEach(s => { if (editable || !estBloc(s.id) || blocEcrit(s)) couche.appendChild(rendreSticker(s, editable)); });
     return el;
   }
 
@@ -245,6 +298,7 @@
 
   const oracleHTML = c => `<div class="oracle"><img src="${imgInspiration(c.id)}" alt=""><span${c.nom.length > 13 ? ' class="long"' : ''}>${c.nom}</span></div>`;
   const nomDe = id => {
+    if (estBloc(id)) return 'Bloc de texte';
     if (estWashi(id)) return (D.washis.find(w => 'washi:' + w.id === id) || {}).nom;
     if (estPhoto(id)) return 'Photo';
     if (estCarte(id)) return (inspiration(clePhoto(id)) || {}).nom;
@@ -252,9 +306,21 @@
     return (sticker(id) || {}).nom;
   };
 
+  // Les papiers d'un bloc de texte, et la couleur du texte quand aucune encre n'est choisie.
+  const PAPIERS_BLOC = {
+    nu: { nom: 'Sans papier' }, creme: { nom: 'Crème', fond: '#FFFBF4', encre: '#2F2721' }, rose: { nom: 'Rose', fond: '#F8DDE1', encre: '#4A2A31' },
+    sauge: { nom: 'Sauge', fond: '#DDE8D8', encre: '#2F3F2C' }, kraft: { nom: 'Kraft', fond: '#D9BC98', encre: '#3A2A1C' }, nuit: { nom: 'Nuit', fond: '#34406A', encre: '#F7EFE4' },
+  };
+  function reglerBloc(el, s) {
+    const pol = D.polices.find(p => p.id === s.p) || D.polices[0], enc = D.encres.find(e => e.id === s.e), pap = PAPIERS_BLOC[s.f] || PAPIERS_BLOC.nu;
+    el.style.setProperty('--bw', s.w || .62);
+    const couleur = enc ? enc.couleur : pap.encre;
+    return `<div class="bloc${pap.fond ? ' papier' : ''}${s.a === 'c' ? ' centre' : ''}" style="--bp:${pol.famille};--bf:${pol.taille};--bk:${s.k || 1};${pap.fond ? `background:${pap.fond};` : ''}${couleur ? `color:${couleur}` : ''}">${s.q ? `<div class="bloc-q">${echappe(s.q)}</div>` : ''}<div class="bloc-t${blocEcrit(s) ? '' : ' attente'}">${blocEcrit(s) ? echappe(s.t) : 'Touche pour écrire'}</div></div>`;
+  }
+
   function rendreSticker(s, editable) {
     const el = document.createElement('div');
-    el.className = 'p-sticker' + (estWashi(s.id) ? ' p-washi' : '') + (estPhoto(s.id) ? ' p-photo' : '') + (estPerso(s.id) ? ' p-perso' : '') + (estCarte(s.id) ? ' p-carte' : '');
+    el.className = 'p-sticker' + (estBloc(s.id) ? ' p-bloc' : '') + (estWashi(s.id) ? ' p-washi' : '') + (estPhoto(s.id) ? ' p-photo' : '') + (estPerso(s.id) ? ' p-perso' : '') + (estCarte(s.id) ? ' p-carte' : '');
     el.dataset.uid = s.uid;
     if (editable) {
       el.tabIndex = 0;
@@ -262,13 +328,15 @@
       el.setAttribute('aria-label', `${echappe(nomDe(s.id) || 'Sticker')} : flèches pour déplacer, + et − pour la taille, R pour tourner, Suppr pour retirer`);
     }
     const url = (estPhoto(s.id) || estPerso(s.id)) && photosURL.get(clePhoto(s.id));
-    const visuel = estWashi(s.id) ? visuelWashi(s.id)
+    const visuel = estBloc(s.id) ? reglerBloc(el, s)
+      : estWashi(s.id) ? visuelWashi(s.id)
       : estPhoto(s.id) ? `<div class="polaroid">${url ? `<img src="${url}" alt="">` : '<span class="photo-attente"></span>'}</div>`
       : estPerso(s.id) ? (url ? `<img src="${url}" alt="">` : '<span class="photo-attente"></span>')
       : estCarte(s.id) ? oracleHTML(inspiration(clePhoto(s.id)))
       : `<img src="${imgSticker(s.id)}" alt=""${editable ? '' : ' loading="lazy" decoding="async"'}>`;
     el.innerHTML = visuel + (editable ? `
       <button class="poignee suppr" type="button" aria-label="Retirer"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+      ${estBloc(s.id) ? `<button class="poignee ecrire" type="button" aria-label="Modifier le texte">${CRAYON}</button>` : ''}
       <span class="poignee tourne" aria-label="Tourner et agrandir"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/></svg></span>` : '');
     placerSticker(el, s);
     return el;
@@ -282,7 +350,7 @@
 
   /* ---------- NAVIGATION ---------- */
   let ecranCourant = 'accueil';
-  const ECRANS_ONBOARDING = ['onboarding', 'ouverture', 'editeur', 'moment', 'recap', 'decoupe'];
+  const ECRANS_ONBOARDING = ['onboarding', 'ouverture', 'editeur', 'moment', 'recap', 'decoupe', 'lecture'];
   function aller(nom) {
     if (!etat.profil.onboardingFini && !ECRANS_ONBOARDING.includes(nom)) return;
     $$('.ecran').forEach(e => { const actif = e.id === 'ecran-' + nom; e.classList.toggle('actif', actif); e.inert = !actif; });
@@ -335,10 +403,12 @@
   function rendreAccueil() {
     const iso = aujourdhui();
     jourAffiche = iso;
-    const page = etat.pages.find(p => p.date === iso && (p.texte.trim() || p.stickers.length));
+    const page = etat.pages.find(p => p.date === iso && remplie(p));
     $('#accueil-date').textContent = dateLongue(iso);
     $('#accueil-salut').textContent = salut();
-    $('#accueil-mot').textContent = petitMot(!!page);
+    const commencee = page && !creee(page); // un collage posé tout seul, qui attend sa touche
+    $('#accueil-mot').textContent = petitMot(!!page && !commencee);
+    rendreRetour();
 
     // 1. L'enveloppe du jour, seulement si elle attend d'être ouverte
     const zoneEnv = $('#accueil-enveloppe');
@@ -361,15 +431,15 @@
           <button class="pg-page" id="btn-page-jour" type="button" aria-label="Continuer ma page du jour"></button>
           <div class="pg-texte">
             <p class="surtitre">Aujourd'hui</p>
-            <h2 class="titre-2">Ta page du jour</h2>
-            <p class="discret">${page.stickers.length ? `${page.stickers.length} sticker${page.stickers.length > 1 ? 's' : ''} collé${page.stickers.length > 1 ? 's' : ''}` : 'Rangée dans ton journal'}</p>
+            <h2 class="titre-2">${commencee ? 'Ta page est commencée' : 'Ta page du jour'}</h2>
+            <p class="discret">${commencee ? 'Il lui manque ta touche : un mot, une photo, un sticker déplacé.' : decosDe(page).length ? pluriel(decosDe(page).length, 'décoration') : 'Rangée dans ton journal'}</p>
             <div class="pg-actions">
               <button class="bouton petit" id="btn-page-continuer" type="button">Continuer</button>
               <button class="partager" id="btn-page-partager" type="button" aria-label="Partager ma page du jour">${ICONE_PARTAGE}</button>
             </div>
           </div>
         </div>`;
-      $('#btn-page-jour').appendChild(rendrePage(page, 128));
+      $('#btn-page-jour').appendChild(rendrePage(page, $('#app').clientWidth <= 340 ? 104 : 128)); // même seuil que .pg-page dans styles.css
       $('#btn-page-jour').addEventListener('click', () => ouvrirEditeur(iso));
       $('#btn-page-continuer').addEventListener('click', () => ouvrirEditeur(iso));
       $('#btn-page-partager').addEventListener('click', () => partagerPage(page));
@@ -385,7 +455,15 @@
         </button>`;
       $('#btn-page-jour').addEventListener('click', () => ouvrirEditeur(iso));
     }
+    // Après minuit, la journée à raconter est souvent celle d'hier.
+    const hier = jourDecale(0, 1), pageHier = pageDu(hier);
+    if (new Date().getHours() < 5 && !(pageHier && creee(pageHier))) {
+      zonePage.insertAdjacentHTML('beforeend', '<button class="lien raconter-hier" id="btn-hier" type="button">Raconter plutôt la journée d’hier</button>');
+      $('#btn-hier').addEventListener('click', () => ouvrirEditeur(hier));
+    }
 
+    rendreProjet();
+    rendreRituel();
     rendreLettreAccueil();
     rendreSuggestion();
     rendreSouvenir();
@@ -395,50 +473,71 @@
     rendreBonus();
   }
 
+  let moisVu = 0; // 0 : ce mois-ci, -1 : le mois d'avant…
   function rendreMois() {
     const z = $('#accueil-mois');
     z.innerHTML = htmlMois();
-    $$('[data-jour]', z).forEach(b => b.addEventListener('click', () => ouvrirEditeur(b.dataset.jour)));
+    $$('[data-jour]', z).forEach(b => b.addEventListener('click', () => {
+      const p = pageDu(b.dataset.jour);
+      if (p && remplie(p) && p.date !== aujourdhui()) ouvrirLecture(p); else ouvrirEditeur(b.dataset.jour);
+    }));
+    $$('[data-mois]', z).forEach(b => b.addEventListener('click', () => {
+      moisVu += Number(b.dataset.mois);
+      rendreMois();
+      const meme = $(`[data-mois="${b.dataset.mois}"]`, z);
+      if (meme && !meme.disabled) meme.focus({ preventScroll: true });
+    }));
   }
 
+  // Un jour passé resté vide se touche aussi : on peut raconter hier, ou la semaine dernière.
   function htmlMois() {
-    const auj = new Date();
-    const an = auj.getFullYear(), mois = auj.getMonth();
+    const auj = new Date(), iso = aujourdhui();
+    const vu = new Date(auj.getFullYear(), auj.getMonth() + moisVu, 1);
+    const an = vu.getFullYear(), mois = vu.getMonth();
     const nbJours = new Date(an, mois + 1, 0).getDate();
-    const decalage = (new Date(an, mois, 1).getDay() + 6) % 7; // lundi en premier
+    const decalage = (vu.getDay() + 6) % 7; // lundi en premier
     const pagesDuMois = etat.pages.filter(p => { const d = dateDe(p.date); return d.getFullYear() === an && d.getMonth() === mois; });
     const parJour = Object.fromEntries(pagesDuMois.map(p => [dateDe(p.date).getDate(), p]));
-    const nomMois = auj.toLocaleDateString('fr-FR', { month: 'long' });
+    const nomMois = vu.toLocaleDateString('fr-FR', an === auj.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' });
+    const premiere = etat.pages.map(p => p.date).sort()[0] || iso;
+    const peutReculer = isoDe(vu).slice(0, 7) > premiere.slice(0, 7);
 
     let cases = '';
     ['L', 'M', 'M', 'J', 'V', 'S', 'D'].forEach(l => { cases += `<div class="jour" style="background:none;color:var(--encre-3)">${l}</div>`; });
     for (let i = 0; i < decalage; i++) cases += '<div></div>';
     for (let j = 1; j <= nbJours; j++) {
-      const p = parJour[j];
+      const p = parJour[j], jour = isoDe(new Date(an, mois, j));
       const h = p && humeur(p.humeur);
       const classes = ['jour'];
       if (p) classes.push('ecrit');
-      if (j > auj.getDate()) classes.push('futur');
-      if (j === auj.getDate()) classes.push('aujourdhui');
+      if (jour > iso) classes.push('futur');
+      if (jour === iso) classes.push('aujourdhui');
       if (p && !h) classes.push('sans-humeur');
-      cases += p
-        ? `<button type="button" class="${classes.join(' ')}" data-jour="${p.date}" style="${h ? `background:${h.couleur}` : ''}" aria-label="Ouvrir la page du ${dateLongue(p.date)}">${j}</button>`
+      cases += jour <= iso
+        ? `<button type="button" class="${classes.join(' ')}" data-jour="${jour}" style="${h ? `background:${h.couleur}` : ''}" aria-label="${p ? 'Ouvrir' : 'Écrire'} la page du ${dateLongue(jour)}">${j}</button>`
         : `<div class="${classes.join(' ')}">${j}</div>`;
     }
-    const n = pagesDuMois.length;
+    const n = pagesDuMois.filter(remplie).length;
+    const carte = etat.rituels.mois === isoDe(vu).slice(0, 7) && inspiration(etat.rituels.carteMois);
+    const legende = pagesDuMois.some(p => p.humeur) ? `<div class="legende-humeurs">${D.humeurs.map(h => `<span style="--c:${h.couleur}">${h.nom}</span>`).join('')}</div>` : '';
     return `
       <div class="carte">
         <div class="mois-entete">
-          <h2 class="titre-2" style="text-transform:capitalize">${nomMois}</h2>
-          <span class="discret">${n === 0 ? 'Ton mois commence ici' : n === 1 ? '1 page' : n + ' pages'}</span>
+          <button type="button" class="mois-fleche prec" data-mois="-1" aria-label="Mois précédent" ${peutReculer ? '' : 'disabled'}>${FLECHE}</button>
+          <div><h2 class="titre-2" style="text-transform:capitalize">${nomMois}</h2>
+          <span class="discret">${n === 0 ? (moisVu ? 'Pas de page ce mois-là' : 'Ton mois commence ici') : n === 1 ? '1 page' : n + ' pages'}</span></div>
+          <button type="button" class="mois-fleche" data-mois="1" aria-label="Mois suivant" ${moisVu < 0 ? '' : 'disabled'}>${FLECHE}</button>
         </div>
         <div class="mois-grille">${cases}</div>
-        <div class="legende-humeurs">${D.humeurs.map(h => `<span style="--c:${h.couleur}">${h.nom}</span>`).join('')}</div>
+        ${legende}
+        ${carte ? `<p class="discret carte-du-mois">Ta carte du mois : <b>${carte.nom}</b>. ${carte.question}</p>` : ''}
+        <p class="discret mois-aide">Un jour manqué ? Touche-le pour le raconter.</p>
       </div>`;
   }
 
   // Passé minuit (ou au retour sur l'app), l'accueil se met à jour tout seul.
   function verifierJour() {
+    if (jourVisite && jourVisite !== aujourdhui()) noterVisite();
     if (ecranCourant === 'accueil' && jourAffiche !== aujourdhui()) rendreAccueil();
   }
   setInterval(verifierJour, 30000);
@@ -511,11 +610,11 @@
     const res = options.premiere ? tirerPremiere() : tirer();
     if (options.premiere) { etat.profil.premiereOuverte = true; }
     appliquerTirage(res, options.bonus); // acquis même si on ferme en cours de route
-    suivre('enveloppe_ouverte', { type: options.premiere ? 'premiere' : options.bonus ? 'bonus' : 'jour' });
-    const collectionsFinies = verifierCollections();
+    noterNiveau('collection');
+    const collectionsFinies = verifierCollections(), paliers = verifierPaliers();
     const carte = options.premiere ? null : tirerInspiration();
     res.forEach(t => { const i = new Image(); i.src = t.type === 'fond' ? imgFond(t.id) : imgSticker(t.id); });
-    ouverture = { res, carte, index: 0, phase: 'enveloppe', onboarding: !!options.onboarding, collections: collectionsFinies };
+    ouverture = { res, carte, index: 0, phase: 'enveloppe', onboarding: !!options.onboarding, collections: collectionsFinies, paliers };
     $('#ouverture-fermer').hidden = !!options.onboarding;
 
     const ecran = $('#ecran-ouverture');
@@ -761,6 +860,7 @@
     if (!ta.value.includes(c.question)) {
       ta.value = (ta.value.trim() ? ta.value.replace(/\s*$/, '') + '\n\n' : '') + c.question + '\n';
       edition.page.texte = ta.value;
+      marquerCreation();
       ajusterTexte();
       modifie();
     }
@@ -805,7 +905,9 @@
         </div>`;
       }).join('')}</div>
       ${petales ? `<div class="petales-gagnes">${PETALE} +${petales} pétales avec tes doublons</div>` : ''}
-      ${ouverture.collections.map(n => `<div class="petales-gagnes">${PETALE} Collection ${n} terminée ! +${PETALES_COLLECTION} pétales</div>`).join('')}`;
+      ${ouverture.collections.map(n => `<div class="petales-gagnes">${PETALE} Collection ${n} terminée ! +${PETALES_COLLECTION} pétales</div>`).join('')}
+      ${ouverture.onboarding ? '' : ouverture.paliers.slice(0, 2).map(x => `<button type="button" class="palier-gagne" data-coll="${x.c.id}">${textePalier(x)}${FLECHE}</button>`).join('')}`;
+    $$('[data-coll]', bilan).forEach(b => b.addEventListener('click', () => feuilleAtelier(b.dataset.coll)));
     $('#ouverture-scene').appendChild(bilan);
     if (ouverture.onboarding) {
       $('#ouverture-bas').innerHTML = '<button class="bouton terracotta plein" id="btn-suite-ob" type="button">Écrire ma première page</button>';
@@ -817,7 +919,7 @@
       <button class="lien" id="btn-voir-coll" type="button">Voir ma collection</button>`;
     $('#btn-utiliser').addEventListener('click', () => {
       const dejaEcrite = etat.pages.some(p => p.date === aujourdhui());
-      ouvrirEditeur(aujourdhui(), stickersTires);
+      ouvrirEditeur(aujourdhui(), stickersTires, { auto: true });
       // nouveau fond seulement si la page du jour n'existait pas encore
       if (fondTire && !dejaEcrite) { edition.page.fond = fondTire.id; monterPageEditeur(); modifie(); }
     });
@@ -850,9 +952,10 @@
     let page = etat.pages.find(p => p.date === iso);
     if (!page) {
       page = { date: iso, fond: 'coton', texte: '', humeur: null, stickers: [], police: 'caveat', encre: null, taille: 1, fit: 1 };
+      if (opts.auto) page.auto = true; // collage posé tout seul : voir « creee »
       etat.pages.push(page);
     }
-    if (opts.fond && !page.texte && !page.stickers.length) page.fond = opts.fond;
+    if (opts.fond && !remplie(page)) page.fond = opts.fond;
     edition = { page, choisi: null, historique: [], onboarding: !!opts.onboarding, amorce: opts.amorce || null };
     $('#editeur-retour').style.visibility = edition.onboarding ? 'hidden' : '';
     if (edition.onboarding) { astuce = 'ecrire'; montrerAstuce('Écris quelques mots. Besoin d’une idée ? Touche Idée, en bas.'); }
@@ -907,6 +1010,8 @@
     minuterieStatut = setTimeout(() => s.classList.remove('visible'), 1300);
   }
   function modifie() { sauver(); memoriser(); signalerEnregistre(); }
+  // Dès le premier geste personnel, la page n'est plus un simple collage automatique.
+  function marquerCreation() { if (edition && edition.page.auto) delete edition.page.auto; }
 
   let minuterieSauvegarde;
   const sauverPlusTard = () => {
@@ -928,7 +1033,7 @@
     edition.el = el;
     const ta = $('textarea', el);
     if (edition.amorce) ta.placeholder = edition.amorce;
-    ta.addEventListener('input', () => { edition.page.texte = ta.value; ajusterTexte(); sauverPlusTard(); astuceEvenement('texte'); });
+    ta.addEventListener('input', () => { edition.page.texte = ta.value; marquerCreation(); ajusterTexte(); sauverPlusTard(); astuceEvenement('texte'); });
     ta.addEventListener('focus', () => choisir(null));
     brancherGestes(el);
     requestAnimationFrame(ajusterTexte);
@@ -963,6 +1068,7 @@
   // Plusieurs stickers d'un coup (après l'enveloppe) : répartis sur la page au lieu d'être empilés.
   const EMPLACEMENTS = [{ x: .27, y: .6 }, { x: .72, y: .7 }, { x: .4, y: .84 }, { x: .76, y: .42 }, { x: .22, y: .32 }, { x: .62, y: .88 }];
   function ajouterSticker(id, rang) {
+    if (rang === undefined) marquerCreation();
     const washi = estWashi(id);
     const place = rang === undefined ? null : EMPLACEMENTS[rang % EMPLACEMENTS.length];
     const s = {
@@ -1005,7 +1111,7 @@
     }
 
     pageEl.addEventListener('pointerdown', e => {
-      if (e.target.closest('.poignee.suppr')) return;
+      if (e.target.closest('.poignee.suppr') || e.target.closest('.poignee.ecrire')) return;
       if (e.target.tagName === 'TEXTAREA' && !edition.choisi) return;
 
       if (points.size >= 2) return; // un troisième doigt est ignoré
@@ -1032,11 +1138,12 @@
         e.preventDefault();
         pageEl.setPointerCapture(e.pointerId);
         if (document.activeElement) document.activeElement.blur();
+        const dejaChoisi = edition.choisi === stEl.dataset.uid;
         choisir(stEl.dataset.uid);
         premierPlan(stEl.dataset.uid);
         const s = stickerDe(stEl.dataset.uid);
         const r = pageEl.getBoundingClientRect();
-        depart = { px: e.clientX, py: e.clientY, x: s.x, y: s.y, w: r.width, h: r.height };
+        depart = { px: e.clientX, py: e.clientY, x: s.x, y: s.y, w: r.width, h: r.height, ouvrir: estBloc(s.id) && (dejaChoisi || !blocEcrit(s)) ? s.uid : null };
         mode = 'glisse';
         return;
       }
@@ -1051,14 +1158,17 @@
       const s = stickerDe(edition.choisi);
       if (!s) return;
       if (mode === 'glisse') {
+        if (Math.hypot(e.clientX - depart.px, e.clientY - depart.py) > 6) { depart.bouge = true; marquerCreation(); }
         s.x = Math.min(1.05, Math.max(-0.05, depart.x + (e.clientX - depart.px) / depart.w));
         s.y = Math.min(1.05, Math.max(-0.05, depart.y + (e.clientY - depart.py) / depart.h));
       } else if (mode === 'tourne') {
+        marquerCreation();
         const d = Math.hypot(e.clientX - depart.c.x, e.clientY - depart.c.y);
         const a = Math.atan2(e.clientY - depart.c.y, e.clientX - depart.c.x);
         s.s = Math.min(3, Math.max(0.35, depart.s * d / depart.d));
         s.r = depart.r + (a - depart.a) * 180 / Math.PI;
       } else if (mode === 'pincement' && points.size >= 2) {
+        marquerCreation();
         const [a, b] = [...points.values()];
         const d = Math.hypot(b.x - a.x, b.y - a.y);
         const ang = Math.atan2(b.y - a.y, b.x - a.x);
@@ -1080,16 +1190,26 @@
         mode = 'glisse';
         return;
       }
-      if (points.size === 0) { if (mode) astuceEvenement('sticker'); mode = null; modifie(); }
+      if (points.size === 0) {
+        // Un bloc déjà choisi (ou encore vide) que l'on touche sans le déplacer : on l'écrit.
+        const aOuvrir = mode === 'glisse' && depart && !depart.bouge && e.type === 'pointerup' ? depart.ouvrir : null;
+        if (mode) astuceEvenement('sticker');
+        mode = null;
+        modifie();
+        if (aOuvrir) feuilleBloc(aOuvrir);
+      }
     };
     pageEl.addEventListener('pointerup', fin);
     pageEl.addEventListener('pointercancel', fin);
 
     pageEl.addEventListener('click', e => {
+      const ecrire = e.target.closest('.poignee.ecrire');
+      if (ecrire) { feuilleBloc(ecrire.closest('.p-sticker').dataset.uid); return; }
       const suppr = e.target.closest('.poignee.suppr');
       if (!suppr) return;
       const uid = suppr.closest('.p-sticker').dataset.uid;
       edition.page.stickers = edition.page.stickers.filter(s => s.uid !== uid);
+      marquerCreation();
       suppr.closest('.p-sticker').remove();
       edition.choisi = null;
       modifie();
@@ -1109,9 +1229,11 @@
         r: () => { s.r += 8; }, R: () => { s.r -= 8; },
       };
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); $('.poignee.suppr', st).click(); return; }
+      if (e.key === 'Enter' && estBloc(s.id) && e.target === st) { e.preventDefault(); feuilleBloc(s.uid); return; }
       if (e.key === 'Escape') { choisir(null); st.blur(); return; }
       if (!actions[e.key]) return;
       e.preventDefault();
+      marquerCreation();
       actions[e.key]();
       placerSticker(st, s);
       sauverPlusTard();
@@ -1132,31 +1254,39 @@
   function quitterEditeur(versJournal) {
     clearTimeout(minuterieSauvegarde);
     const p = edition.page;
-    if (!p.texte.trim() && !p.stickers.length && !p.humeur) {
+    nettoyerPage(p);
+    if (!remplie(p) && !p.humeur) {
       etat.pages = etat.pages.filter(x => x !== p); // page vide : on ne la garde pas
     }
     sauver();
     edition = null;
+    if (creee(p)) apresCreation(p);
     const bonus = verifierBonusSemaine();
     aller(versJournal ? 'journal' : 'accueil');
-    if (bonus) setTimeout(() => toast('3 pages cette semaine : une enveloppe bonus t’attend'), 700);
+    if (bonus) setTimeout(() => toast('Trois pages : une enveloppe bonus t’attend'), 700);
   }
   $('#editeur-retour').addEventListener('click', () => quitterEditeur(false));
   $('#editeur-fini').addEventListener('click', () => {
     const page = edition.page;
-    const vide = !page.texte.trim() && !page.stickers.length && !page.humeur;
+    const vide = !remplie(page) && !page.humeur;
     const premiere = edition.onboarding;
     if (vide) {
       if (premiere) { toast('Écris quelques mots pour ta première page'); return; }
       quitterEditeur(false);
       return;
     }
+    // Un collage encore intact : on l'invite une fois à y mettre sa touche, sans l'obliger.
+    if (premiere && page.auto && !edition.invitee) {
+      edition.invitee = true;
+      montrerAstuce('Ajoute ta touche : un mot, un sticker déplacé. Ou touche encore Terminé, c’est joli aussi.');
+      return;
+    }
     clearTimeout(minuterieSauvegarde);
+    nettoyerPage(page);
     sauver();
     edition = null;
     cacherAstuce();
-    const jours = new Set(etat.pages.filter(p => p.texte.trim() || p.stickers.length).map(p => p.date)).size;
-    suivre('page_terminee', { premiere: premiere ? 'oui' : 'non', jours: jours >= 10 ? '10+' : String(jours) });
+    if (creee(page)) apresCreation(page);
     montrerMoment(page, { premiere });
   });
 
@@ -1170,7 +1300,7 @@
     const pw = Math.floor(Math.max(140, Math.min(W * 0.66, 340, (H - 320) * 9 / 16)));
     $('#moment-scene').innerHTML = `<div class="carnet" style="--pw:${pw}px">
         <div class="carnet-page"></div>
-        <div class="carnet-couverture" aria-hidden="true"><div class="cc-etiquette"><span class="cc-sceau">${sceau(Math.round(pw * 0.2))}</span><span class="cc-titre">${premiere ? 'Mon journal' : echappe(dateLongue(page.date))}</span></div></div>
+        <div class="carnet-couverture" aria-hidden="true" style="${varsCouverture(etat.carnet.couv)}"><div class="cc-etiquette"><span class="cc-sceau">${sceau(Math.round(pw * 0.2))}</span><span class="cc-titre">${premiere ? echappe(nomCarnet()) : echappe(dateLongue(page.date))}</span></div></div>
       </div>`;
     $('.carnet-page', ecran).appendChild(rendrePage(page, pw));
     $('#moment-texte').innerHTML = premiere
@@ -1190,7 +1320,7 @@
       setTimeout(() => {
         if (premiere) { onboarding.apresPage(); return; }
         aller('journal');
-        if (verifierBonusSemaine()) setTimeout(() => toast('3 pages cette semaine : une enveloppe bonus t’attend'), 600);
+        if (verifierBonusSemaine()) setTimeout(() => toast('Trois pages : une enveloppe bonus t’attend'), 600);
       }, 2300);
     });
     setTimeout(() => { const b = $('#moment-ranger'); if (b) b.focus({ preventScroll: true }); }, 400);
@@ -1293,6 +1423,7 @@
       <div class="grille-choix fonds">${possedes.map(f => `<button type="button" data-id="${f.id}" class="${edition.page.fond === f.id ? 'actif' : ''}" aria-label="${echappe(f.nom)}"><img src="${imgFond(f.id)}" alt=""></button>`).join('')}</div>`, el => {
       $$('[data-id]', el).forEach(b => b.addEventListener('click', () => {
         edition.page.fond = b.dataset.id;
+        marquerCreation();
         monterPageEditeur();
         modifie();
         $$('[data-id]', el).forEach(x => x.classList.toggle('actif', x === b));
@@ -1303,8 +1434,9 @@
   function feuilleEcriture() {
     const p = edition.page;
     const taille = p.taille || 1;
-    ouvrirFeuille(`<h3>Écriture</h3>
-      <div class="titre-groupe">Style</div>
+    ouvrirFeuille(`<h3>Texte</h3>
+      <button type="button" class="choix ajouter-bloc" id="ec-bloc"><i class="cp-icone"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/></svg></i><span>Ajouter un bloc de texte<small>Un mot dans un coin, une liste, une légende : tu le places où tu veux.</small></span>${FLECHE}</button>
+      <div class="titre-groupe">L'écriture de ma page</div>
       <div class="polices">${D.polices.map(x => `<button type="button" class="police${(p.police || 'caveat') === x.id ? ' actif' : ''}" data-p="${x.id}"><span style="font-family:${x.famille};font-size:${30 * x.taille}px">Aa</span><small>${x.nom}</small></button>`).join('')}</div>
       <div class="titre-groupe">Encre</div>
       <div class="encres">
@@ -1319,15 +1451,148 @@
       </div>
       <p class="discret" style="margin-top:12px;font-size:13px">Quand la page se remplit, le texte se resserre tout seul.</p>`, el => {
       const appliquer = () => {
-        stylePage(edition.el, p); ajusterTexte(); modifie(); feuilleEcriture();
+        marquerCreation(); stylePage(edition.el, p); ajusterTexte(); modifie(); feuilleEcriture();
         const pol = D.polices.find(x => x.id === (p.police || 'caveat'));
         if (document.fonts && pol) document.fonts.load(`20px ${pol.famille}`).then(() => { if (edition && edition.page === p) { ajusterTexte(); sauver(); } });
       };
+      $('#ec-bloc', el).addEventListener('click', () => feuilleBloc(null));
       $$('[data-p]', el).forEach(b => b.addEventListener('click', () => { p.police = b.dataset.p; appliquer(); }));
       $$('[data-e]', el).forEach(b => b.addEventListener('click', () => { p.encre = b.dataset.e || null; appliquer(); }));
       $$('[data-t]', el).forEach(b => b.addEventListener('click', () => {
         p.taille = Math.min(1.3, Math.max(0.8, Math.round(((p.taille || 1) + Number(b.dataset.t) * 0.1) * 10) / 10));
         appliquer();
+      }));
+    });
+  }
+
+  /* ---------- BLOCS DE TEXTE ---------- */
+  const LARGEURS_BLOC = [[.4, 'Étroit'], [.62, 'Moyen'], [.86, 'Large']];
+  // Le texte s'écrit dans la feuille du bas ; la page suit en direct. Rien à valider : fermer garde tout.
+  function feuilleBloc(uid) {
+    if (!edition) return;
+    const page = edition.page, couche = $('.p-stickers', edition.el);
+    let s = uid && page.stickers.find(x => x.uid === uid);
+    const neuf = !s;
+    if (neuf) {
+      const n = blocsDe(page).length;
+      s = { uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), id: 'texte:bloc', t: '', x: .5, y: Math.min(.86, .34 + (n % 5) * .13), s: 1, r: 0, w: .62, k: 1, p: page.police || 'caveat', e: page.encre || null, f: 'nu', a: 'g' };
+      page.stickers.push(s);
+      couche.appendChild(rendreSticker(s, true));
+    }
+    choisir(null);
+    const elBloc = () => $(`.p-sticker[data-uid="${s.uid}"]`, couche);
+    const actualiser = () => {
+      const avant = elBloc(), h1 = avant.offsetHeight, apres = rendreSticker(s, true);
+      avant.replaceWith(apres);
+      // Le bloc grandit vers le bas : son premier mot reste là où elle l'a posé.
+      s.y = Math.min(1, s.y + (apres.offsetHeight - h1) * s.s / 2 / edition.el.clientHeight);
+      placerSticker(apres, s);
+    };
+    const fermeture = () => {
+      if (!edition || edition.page !== page) return;
+      if (!blocEcrit(s) && !s.q) { page.stickers = page.stickers.filter(x => x !== s); const e = elBloc(); if (e) e.remove(); }
+      modifie();
+      const ta = $('textarea', edition.el);
+      if (ta) ta.placeholder = blocsDe(page).length ? '' : (edition.amorce || amorceDu(page.date));
+    };
+    const pol = () => D.polices.find(x => x.id === s.p) || D.polices[0];
+    ouvrirFeuille(`<h3>${s.q ? echappe(s.q) : 'Mon bloc de texte'}</h3>
+      <label class="invisible" for="bl-texte">Mon texte</label>
+      <textarea class="lettre-champ bloc-champ" id="bl-texte" maxlength="800" placeholder="Écris ici">${echappe(s.t)}</textarea>
+      <div class="titre-groupe">Papier</div>
+      <div class="papiers-bloc" role="radiogroup" aria-label="Papier du bloc">${Object.entries(PAPIERS_BLOC).map(([id, x]) => `<button type="button" role="radio" aria-checked="${(s.f || 'nu') === id}" data-f="${id}" style="${x.fond ? `background:${x.fond};color:${x.encre}` : ''}" aria-label="${x.nom}">Aa</button>`).join('')}</div>
+      <div class="titre-groupe">Écriture</div>
+      <div class="polices">${D.polices.map(x => `<button type="button" class="police" data-p="${x.id}"><span style="font-family:${x.famille};font-size:${26 * x.taille}px">Aa</span><small>${x.nom}</small></button>`).join('')}</div>
+      <div class="encres"><button type="button" class="encre auto" data-e="">Auto</button>${D.encres.map(x => `<button type="button" class="encre" data-e="${x.id}" style="--c:${x.couleur}" aria-label="Encre ${x.id}"></button>`).join('')}</div>
+      <div class="titre-groupe">Mise en page</div>
+      <div class="choix-ligne" role="group" aria-label="Largeur">${LARGEURS_BLOC.map(([v, n]) => `<button type="button" data-w="${v}">${n}</button>`).join('')}</div>
+      <div class="bloc-reglages">
+        <div class="choix-ligne" role="group" aria-label="Alignement"><button type="button" data-a="g">À gauche</button><button type="button" data-a="c">Centré</button></div>
+        <div class="tailles"><button type="button" data-t="-1" aria-label="Plus petit">A<sup>−</sup></button><button type="button" data-t="1" aria-label="Plus grand">A<sup>+</sup></button></div>
+      </div>
+      <button class="bouton terracotta plein" id="bl-ok" type="button">C'est bon</button>
+      <button class="lien" id="bl-retirer" type="button">Retirer ce bloc</button>`, el => {
+      const champ = $('#bl-texte', el);
+      const marquer = () => {
+        champ.style.fontFamily = pol().famille;
+        $$('[data-f]', el).forEach(b => b.setAttribute('aria-checked', String(b.dataset.f === (s.f || 'nu'))));
+        $$('[data-p]', el).forEach(b => b.classList.toggle('actif', b.dataset.p === (s.p || 'caveat')));
+        $$('[data-e]', el).forEach(b => b.classList.toggle('actif', b.dataset.e === (s.e || '')));
+        $$('[data-w]', el).forEach(b => b.classList.toggle('actif', Number(b.dataset.w) === (s.w || .62)));
+        $$('[data-a]', el).forEach(b => b.classList.toggle('actif', b.dataset.a === (s.a || 'g')));
+        $$('[data-t]', el).forEach(b => { b.disabled = Number(b.dataset.t) < 0 ? (s.k || 1) <= .7 : (s.k || 1) >= 2.2; });
+      };
+      const change = () => { marquerCreation(); actualiser(); marquer(); sauver(); };
+      champ.addEventListener('input', () => { s.t = champ.value; delete s.m; marquerCreation(); actualiser(); sauver(); });
+      $$('[data-f]', el).forEach(b => b.addEventListener('click', () => { s.f = b.dataset.f; change(); }));
+      $$('[data-p]', el).forEach(b => b.addEventListener('click', () => { s.p = b.dataset.p; change(); if (document.fonts) document.fonts.load(`20px ${pol().famille}`).then(() => { if (elBloc()) actualiser(); }); }));
+      $$('[data-e]', el).forEach(b => b.addEventListener('click', () => { s.e = b.dataset.e || null; change(); }));
+      $$('[data-w]', el).forEach(b => b.addEventListener('click', () => { s.w = Number(b.dataset.w); change(); }));
+      $$('[data-a]', el).forEach(b => b.addEventListener('click', () => { s.a = b.dataset.a; change(); }));
+      $$('[data-t]', el).forEach(b => b.addEventListener('click', () => { s.k = Math.min(2.2, Math.max(.7, Math.round(((s.k || 1) + Number(b.dataset.t) * .15) * 100) / 100)); change(); }));
+      $('#bl-ok', el).addEventListener('click', () => { fermerFeuille(); if (neuf && blocEcrit(s)) { suivre('bloc_texte'); astuceEvenement('sticker'); } });
+      $('#bl-retirer', el).addEventListener('click', () => {
+        page.stickers = page.stickers.filter(x => x !== s);
+        const e = elBloc(); if (e) e.remove();
+        fermerFeuille();
+      });
+      marquer();
+      if (!blocEcrit(s)) champ.focus({ preventScroll: true });
+    }, { fermeture });
+    if (!blocEcrit(s)) { const c = $('#bl-texte'); if (c) c.focus({ preventScroll: true }); }
+  }
+
+  /* ---------- MODÈLES DE PAGES ---------- */
+  const modele = id => D.modeles.find(m => m.id === id);
+  // Pose un titre et des questions sur la page ouverte. Les questions sans réponse partiront au rangement.
+  function poserModele({ nom, questions }) {
+    const page = edition.page, papiers = ['creme', 'rose', 'sauge', 'creme'];
+    const bloc = plus => ({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), id: 'texte:bloc', t: '', x: .5, y: .5, s: 1, r: 0, w: .66, k: 1, p: page.police || 'caveat', e: null, f: 'nu', a: 'g', ...plus });
+    const marge = (fond(page.fond) || {}).marge;
+    page.stickers.push(bloc({ t: nom, m: 1, k: 1.4, w: marge ? .74 : .86, y: marge ? .2 : .165, a: 'g' }));
+    const haut = marge ? .33 : .3, pas = (marge ? .54 : .62) / questions.length;
+    questions.forEach((q, i) => page.stickers.push(bloc({ q, f: papiers[i % papiers.length], x: i % 2 ? .57 : .43, y: haut + pas * i + .02, r: i % 2 ? 1.2 : -1.2 })));
+    edition.choisi = null;
+    monterPageEditeur();
+    memoriser();
+    sauver();
+  }
+  // Ouvre la page du jour avec un modèle. Si elle est déjà bien entamée, on demande avant d'y toucher.
+  function commencerPage({ nom, questions, papier = null, stickers = [], projet = null }) {
+    const iso = aujourdhui(), page = pageDu(iso);
+    const go = () => {
+      fermerFeuille();
+      ouvrirEditeur(iso, [], { auto: stickers.length > 0 });
+      if (papier && etat.fonds[papier] && !remplie(edition.page)) edition.page.fond = papier;
+      const vierge = !remplie(edition.page);
+      poserModele({ nom, questions });
+      if (vierge) { // deux stickers en bas de page, sous les questions : ils ne cachent rien
+        stickers.forEach((id, k) => ajouterSticker(id, k));
+        edition.page.stickers.filter(x => stickers.includes(x.id)).forEach((x, k) => Object.assign(x, { x: k ? .74 : .27, y: .895, s: .72, r: k ? 7 : -7 }));
+        monterPageEditeur();
+      }
+      choisir(null);
+      if (projet) edition.page.projet = projet;
+      sauver();
+      suivre('modele');
+    };
+    if (!page || !remplie(page)) { go(); return; }
+    ouvrirFeuille(`<h3>Ta page du jour est déjà commencée</h3>
+      <p class="discret">« ${echappe(nom)} » peut s'y ajouter, ou attendre une page toute neuve demain.</p>
+      <div class="actions"><button class="bouton terracotta plein" id="cp-ajouter" type="button">L'ajouter à ma page</button>
+      <button class="bouton contour plein" id="cp-demain" type="button">La garder pour demain</button></div>`, el => {
+      $('#cp-ajouter', el).addEventListener('click', go);
+      $('#cp-demain', el).addEventListener('click', fermerFeuille);
+    });
+  }
+  function feuilleModeles() {
+    ouvrirFeuille(`<h3>Des pages à remplir</h3>
+      <p class="discret">Un titre, quelques questions, et tu réponds à celles qui te parlent. Les autres disparaissent.</p>
+      <div class="modeles">${D.modeles.map(m => `<button type="button" class="modele" data-m="${m.id}"><b>${m.nom}</b><small>${m.sous}</small></button>`).join('')}</div>`, el => {
+      $$('[data-m]', el).forEach(b => b.addEventListener('click', () => {
+        fermerFeuille();
+        poserModele(modele(b.dataset.m));
+        suivre('modele');
       }));
     });
   }
@@ -1355,12 +1620,15 @@
     ouvrirFeuille(`<h3>Une idée pour commencer</h3>
       <p class="discret">Touche celle qui te parle : elle s'ajoute à ta page.</p>
       <div class="idees">${lot.map((a, i) => `<button type="button" class="idee" data-i="${i}">${echappe(a)}</button>`).join('')}</div>
-      <button class="lien" id="idees-autres" type="button">D'autres idées</button>`, el => {
+      <button class="lien" id="idees-autres" type="button">D'autres idées</button>
+      <button type="button" class="choix ajouter-bloc" id="idees-modeles"><i class="cp-icone"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></i><span>Une page à remplir<small>Un rêve, tes envies du mois, ces derniers jours…</small></span>${FLECHE}</button>`, el => {
+      $('#idees-modeles', el).addEventListener('click', feuilleModeles);
       $$('[data-i]', el).forEach(b => b.addEventListener('click', () => {
         const a = lot[Number(b.dataset.i)];
         fermerFeuille();
         ta.value = ta.value.trim() ? ta.value.replace(/\s*$/, '') + '\n\n' + a + ' ' : a + ' ';
         edition.page.texte = ta.value;
+        marquerCreation();
         ajusterTexte();
         modifie();
         ta.focus();
@@ -1410,10 +1678,21 @@
 
   /* ---------- JOURNAL ---------- */
   const ICONE_PARTAGE = '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>';
-  $('#journal-recap').addEventListener('click', () => { const d = new Date(); feuilleRecap(d.getFullYear(), d.getMonth()); });
+  $('#journal-recap').addEventListener('click', choisirRecap);
+  // Tous les mois déjà racontés, du plus récent au plus ancien.
+  function choisirRecap() {
+    const mois = [...new Set(etat.pages.filter(remplie).map(p => p.date.slice(0, 7)))].sort().reverse();
+    const ouvrir = m => feuilleRecap(Number(m.slice(0, 4)), Number(m.slice(5)) - 1);
+    if (mois.length < 2) { if (mois.length) ouvrir(mois[0]); else toast('Écris une première page pour voir ton récap'); return; }
+    ouvrirFeuille(`<h3>Mes récaps</h3><p class="discret">Quel mois veux-tu revoir ?</p>
+      <div class="modeles">${mois.map(m => { const n = etat.pages.filter(p => remplie(p) && p.date.startsWith(m)).length;
+        return `<button type="button" class="modele" data-mois="${m}"><b style="text-transform:capitalize">${dateDe(m + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</b><small>${n} page${n > 1 ? 's' : ''}</small></button>`; }).join('')}</div>`, el =>
+      $$('[data-mois]', el).forEach(b => b.addEventListener('click', () => ouvrir(b.dataset.mois))));
+  }
   function rendreJournal() {
     const pages = [...etat.pages].sort((a, b) => b.date.localeCompare(a.date));
-    $('#journal-compte').textContent = pages.length ? `${pages.length} page${pages.length > 1 ? 's' : ''}` : 'Ton journal';
+    rendreCarnet();
+    $('#journal-compte').textContent = 'Journal';
     const g = $('#journal-grille');
     if (!pages.length) {
       g.style.display = 'block';
@@ -1438,7 +1717,7 @@
       ouvrir.className = 'item-page';
       ouvrir.setAttribute('aria-label', `Ouvrir la page du ${dateLongue(p.date)}`);
       ouvrir.appendChild(rendrePage(p, largeur));
-      ouvrir.addEventListener('click', () => ouvrirEditeur(p.date));
+      ouvrir.addEventListener('click', () => (p.date === aujourdhui() ? ouvrirEditeur(p.date) : ouvrirLecture(p)));
       const pied = document.createElement('div');
       pied.className = 'item-pied';
       pied.innerHTML = `<span class="quand">${quand}</span><button type="button" class="partager" aria-label="Partager la page du ${dateLongue(p.date)}">${ICONE_PARTAGE}</button>`;
@@ -1488,8 +1767,10 @@
         return `<div class="serie">
           <div class="serie-entete"><div><h2 class="titre-2">${c.nom}</h2><p class="discret">${c.sousTitre}</p></div><span class="serie-compte">${eus === items.length ? '<em class="terminee">Terminée</em>' : `${eus} / ${items.length}`}</span></div>
           <div class="progression"><i style="width:${eus / items.length * 100}%"></i></div>
+          ${ligneAtelier(c)}
           <div class="grille-collection">${items.map(s => caseHTML(s, 'sticker')).join('')}</div></div>`;
       }).join('');
+      $$('[data-atelier]', zone).forEach(b => b.addEventListener('click', () => feuilleAtelier(b.dataset.atelier)));
     } else if (onglet === 'cartes') {
       const n = D.inspirations.filter(c => etat.inspirations[c.id]).length;
       zone.innerHTML = `<div class="serie">
@@ -1515,7 +1796,7 @@
 
   // Les pages où un visuel a servi, de la plus récente à la plus ancienne.
   const pagesAvec = (type, id) => etat.pages
-    .filter(p => (type === 'fond' ? p.fond === id : p.stickers.some(s => s.id === id)) && (p.texte.trim() || p.stickers.length))
+    .filter(p => (type === 'fond' ? p.fond === id : p.stickers.some(s => s.id === id)) && remplie(p))
     .sort((a, b) => b.date.localeCompare(a.date));
   function histoire(type, id, n) {
     const pages = pagesAvec(type, id);
@@ -1537,7 +1818,7 @@
       b.setAttribute('aria-label', `Ouvrir la page du ${dateLongue(p.date)}`);
       b.innerHTML = `<span class="ds-date">${dateCourte(p.date)}</span>`;
       b.prepend(rendrePage(p, 66));
-      b.addEventListener('click', () => ouvrirEditeur(p.date));
+      b.addEventListener('click', () => ouvrirLecture(p));
       souvenirs.appendChild(b);
     });
   }
@@ -1604,7 +1885,7 @@
         fermerFeuille();
         rendreCollection();
         toast(`${x.nom} rejoint ta collection`);
-        setTimeout(() => annoncerCollections(verifierCollections()), 2400);
+        setTimeout(annoncerProgres, 2400);
       });
     });
   }
@@ -1678,6 +1959,51 @@
     ctx.restore();
   }
 
+  // Le texte devient illisible : on écrit à part, on réduit deux fois puis on agrandit, il ne reste qu'un voile d'encre.
+  function ecrireFlou(ctx, w, h, ecrire) {
+    const calque = document.createElement('canvas');
+    calque.width = Math.max(1, Math.round(w)); calque.height = Math.max(1, Math.round(h));
+    ecrire(calque.getContext('2d'));
+    let source = calque;
+    for (const k of [5, 4]) {
+      const petit = document.createElement('canvas');
+      petit.width = Math.max(1, Math.round(source.width / k)); petit.height = Math.max(1, Math.round(source.height / k));
+      const pc = petit.getContext('2d');
+      pc.imageSmoothingEnabled = true; pc.imageSmoothingQuality = 'high';
+      pc.drawImage(source, 0, 0, petit.width, petit.height);
+      source = petit;
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(source, 0, 0, w, h);
+    ctx.restore();
+  }
+  // Un bloc de texte, avec les mêmes mesures que .bloc dans styles.css. Le contexte est déjà centré sur le bloc.
+  function dessinerBloc(ctx, s, W, couleurPage, flou) {
+    const pol = D.polices.find(p => p.id === s.p) || D.polices[0], enc = D.encres.find(e => e.id === s.e), pap = PAPIERS_BLOC[s.f] || PAPIERS_BLOC.nu;
+    const w = W * (s.w || .62), pad = pap.fond ? W * .03 : 0, taille = W * .06 * pol.taille * (s.k || 1), hl = taille * 1.25;
+    const tq = W * .034, hq = s.q ? tq * 1.3 + W * .006 : 0, police = `500 ${taille}px ${pol.famille}`;
+    ctx.font = police;
+    const lignes = lignesTexte(ctx, s.t.trim(), w - pad * 2), h = pad * 2 + hq + lignes.length * hl;
+    ctx.translate(-w / 2, -h / 2);
+    if (pap.fond) {
+      ctx.shadowColor = 'rgba(40, 25, 15, .18)'; ctx.shadowBlur = W * .01; ctx.shadowOffsetY = W * .005;
+      ctx.fillStyle = pap.fond; rectArrondi(ctx, 0, 0, w, h, W * .02); ctx.fill();
+      ctx.shadowColor = 'transparent';
+    }
+    const ecrire = cx => {
+      const x = s.a === 'c' ? w / 2 : pad;
+      cx.fillStyle = enc ? enc.couleur : pap.encre || couleurPage;
+      cx.textAlign = s.a === 'c' ? 'center' : 'left'; cx.textBaseline = 'top';
+      if (s.q) { cx.globalAlpha = .65; cx.font = `800 ${tq}px 'Nunito', sans-serif`; cx.fillText(s.q, x, pad + tq * .15); cx.globalAlpha = 1; }
+      cx.font = police;
+      lignes.forEach((l, i) => cx.fillText(l, x, pad + hq + i * hl + (hl - taille) / 2));
+    };
+    if (flou) ecrireFlou(ctx, w, h, ecrire); else ecrire(ctx);
+    ctx.textAlign = 'left';
+  }
+
   // Dessine une page de journal dans une image, à l'identique de ce qu'on voit dans l'app.
   // opts.flou : le texte devient illisible (un voile d'encre) ; opts.humeur : afficher l'étiquette d'humeur.
   async function imageDePage(page, W = 1080, signature = true, opts = {}) {
@@ -1690,7 +2016,7 @@
     const enc = D.encres.find(e => e.id === page.encre);
     const couleur = enc ? enc.couleur : (f.sombre ? '#F7EFE4' : '#2F2721');
     if (document.fonts) {
-      await Promise.all([`600 40px ${pol.famille}`, `500 40px ${pol.famille}`, "800 30px 'Nunito'", "700 30px 'Fraunces'"].map(x => document.fonts.load(x))).catch(() => {});
+      await Promise.all([...blocsDe(page).map(s => `500 40px ${(D.polices.find(p => p.id === s.p) || D.polices[0]).famille}`), `600 40px ${pol.famille}`, `500 40px ${pol.famille}`, "800 30px 'Nunito'", "700 30px 'Fraunces'"].map(x => document.fonts.load(x))).catch(() => {});
     }
     const bg = await chargerImage(imgFond(f.id));
     const k = Math.max(W / bg.width, H / bg.height);
@@ -1715,26 +2041,7 @@
         y += hl;
       }
     };
-    if (opts.flou && page.texte.trim()) {
-      // On écrit à part, on réduit deux fois puis on agrandit : il ne reste qu'un voile d'encre.
-      const calque = document.createElement('canvas');
-      calque.width = W; calque.height = H;
-      ecrire(calque.getContext('2d'));
-      let source = calque;
-      for (const k of [5, 4]) {
-        const petit = document.createElement('canvas');
-        petit.width = Math.max(1, Math.round(source.width / k)); petit.height = Math.max(1, Math.round(source.height / k));
-        const pc = petit.getContext('2d');
-        pc.imageSmoothingEnabled = true; pc.imageSmoothingQuality = 'high';
-        pc.drawImage(source, 0, 0, petit.width, petit.height);
-        source = petit;
-      }
-      ctx.save();
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      ctx.globalAlpha = 0.9;
-      ctx.drawImage(source, 0, 0, W, H);
-      ctx.restore();
-    } else ecrire(ctx);
+    if (opts.flou && page.texte.trim()) ecrireFlou(ctx, W, H, ecrire); else ecrire(ctx);
 
     const hum = opts.humeur === false ? null : humeur(page.humeur);
     if (hum) {
@@ -1753,7 +2060,9 @@
       ctx.translate(s.x * W, s.y * H);
       ctx.rotate(s.r * Math.PI / 180);
       ctx.scale(s.s, s.s);
-      if (estWashi(s.id)) {
+      if (estBloc(s.id)) {
+        if (blocEcrit(s)) dessinerBloc(ctx, s, W, couleur, opts.flou);
+      } else if (estWashi(s.id)) {
         const w = W * 0.5, h = W * 0.1;
         ctx.translate(-w / 2, -h / 2);
         dessinerWashi(ctx, s.id.replace('washi:', ''), w, h, W);
@@ -1908,24 +2217,32 @@
   const jourDecale = (mois, jours) => { const d = new Date(); return isoDe(new Date(d.getFullYear(), d.getMonth() - mois, d.getDate() - jours)); };
   const pageDu = iso => etat.pages.find(p => p.date === iso);
 
+  // Le souvenir du jour : un anniversaire d'abord, sinon une page récente ou plus ancienne, dès le deuxième jour.
+  // Une page mise de côté par « Ne plus me la montrer » et les collages automatiques ne remontent jamais.
+  const ageDe = iso => Math.round((dateDe(aujourdhui()) - dateDe(iso)) / 86400000);
+  const ilYaJours = n => (n === 1 ? 'Hier' : n < 14 ? `Il y a ${n === 7 ? 'une semaine' : `${n} jours`}` : 'Un souvenir');
+  const pagesSouvenirs = () => etat.pages.filter(p => creee(p) && !p.masque && p.date < aujourdhui());
   function souvenirDuJour() {
+    if (etat.profil.sansSouvenirs) return null;
+    const pages = pagesSouvenirs();
     for (const [mois, titre] of [[12, 'Il y a un an'], [6, 'Il y a six mois'], [3, 'Il y a trois mois'], [1, 'Il y a un mois']]) {
-      const p = pageDu(jourDecale(mois, 0));
+      const p = pages.find(x => x.date === jourDecale(mois, 0));
       if (p) return { page: p, titre };
     }
-    const p7 = pageDu(jourDecale(0, 7));
+    const p7 = pages.find(p => p.date === jourDecale(0, 7));
     if (p7) return { page: p7, titre: 'Il y a une semaine' };
-    const limite = jourDecale(0, 14);
-    const anciennes = etat.pages.filter(p => p.date <= limite);
-    if (!anciennes.length) return null;
-    return { page: anciennes[hachage(aujourdhui()) % anciennes.length], titre: 'Un souvenir' }; // la même toute la journée
+    const anciennes = pages.filter(p => p.date <= jourDecale(0, 14));
+    const choix = (anciennes.length ? anciennes : pages).sort((a, b) => a.date.localeCompare(b.date));
+    if (!choix.length) return null;
+    const page = choix[hachage(aujourdhui()) % choix.length]; // la même toute la journée
+    return { page, titre: ilYaJours(ageDe(page.date)) };
   }
 
   function rendreSouvenir() {
     const z = $('#accueil-souvenir');
     const s = souvenirDuJour();
     if (!s) { z.innerHTML = ''; return; }
-    const extrait = s.page.texte.trim().replace(/\s+/g, ' ');
+    const extrait = texteDe(s.page).replace(/\s+/g, ' ');
     z.innerHTML = `
       <button class="carte page-du-jour souvenir" id="btn-souvenir" type="button">
         <div class="vignette-cadre"></div>
@@ -1936,14 +2253,71 @@
         </div>
       </button>`;
     $('.vignette-cadre', z).appendChild(rendrePage(s.page, 74));
-    $('#btn-souvenir').addEventListener('click', () => ouvrirEditeur(s.page.date));
+    $('#btn-souvenir').addEventListener('click', () => ouvrirLecture(s.page, { titre: s.titre }));
   }
+
+  /* ---------- LIRE UNE PAGE ---------- */
+  // Une page rangée s'ouvre pour être relue, en grand, sans les outils. « Modifier » ramène à l'éditeur.
+  let lecture = null; // { pages, i, titre, retour }
+  function ouvrirLecture(page, { titre = '' } = {}) {
+    if (!remplie(page)) { ouvrirEditeur(page.date); return; }
+    const pages = etat.pages.filter(remplie).sort((a, b) => a.date.localeCompare(b.date));
+    lecture = { pages, i: pages.indexOf(page), titre, de: page, retour: ['accueil', 'journal', 'collection', 'plus'].includes(ecranCourant) ? ecranCourant : 'accueil' };
+    aller('lecture');
+    montrerLecture();
+    if (page.date < aujourdhui()) noterNiveau('attachement');
+    suivre('relecture');
+  }
+  function montrerLecture() {
+    const z = $('#lecture-zone'), p = lecture.pages[lecture.i];
+    const pw = Math.floor(Math.min(z.clientWidth - 40, (z.clientHeight - 16) * 9 / 16));
+    z.innerHTML = '';
+    z.appendChild(rendrePage(p, pw));
+    $('#lecture-titre').textContent = p === lecture.de && lecture.titre ? lecture.titre : p.date === aujourdhui() ? 'Aujourd’hui' : dateCourte(p.date);
+    $('#lecture-prec').disabled = lecture.i === 0;
+    $('#lecture-suiv').disabled = lecture.i === lecture.pages.length - 1;
+    $('#lecture-masquer').textContent = p.masque ? 'Remettre dans mes souvenirs' : 'Ne plus me la montrer';
+    $('#lecture-masquer').hidden = p.date === aujourdhui();
+  }
+  const tournerPage = n => { const i = lecture.i + n; if (i >= 0 && i < lecture.pages.length) { lecture.i = i; montrerLecture(); } };
+  const quitterLecture = () => { const r = lecture ? lecture.retour : 'accueil'; lecture = null; aller(r); };
+  $('#lecture-retour').addEventListener('click', quitterLecture);
+  $('#lecture-prec').addEventListener('click', () => tournerPage(-1));
+  $('#lecture-suiv').addEventListener('click', () => tournerPage(1));
+  $('#lecture-modifier').addEventListener('click', () => ouvrirEditeur(lecture.pages[lecture.i].date));
+  $('#lecture-partager').addEventListener('click', () => partagerPage(lecture.pages[lecture.i]));
+  $('#lecture-masquer').addEventListener('click', () => {
+    const p = lecture.pages[lecture.i];
+    if (p.masque) delete p.masque; else p.masque = true;
+    sauver();
+    montrerLecture();
+    toast(p.masque ? 'Elle reste dans ton journal, sans revenir sur l’accueil' : 'Elle pourra revenir sur l’accueil');
+  });
+  (() => { // tourner les pages du doigt
+    let x0 = null, y0 = 0;
+    const z = $('#lecture-zone');
+    z.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; });
+    z.addEventListener('pointerup', e => {
+      if (x0 === null || !lecture) return;
+      const dx = e.clientX - x0;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - y0) * 1.5) tournerPage(dx < 0 ? 1 : -1);
+      x0 = null;
+    });
+    z.addEventListener('pointercancel', () => { x0 = null; });
+    document.addEventListener('keydown', e => {
+      if (!lecture || ecranCourant !== 'lecture' || $('#feuille').classList.contains('visible')) return;
+      if (e.key === 'ArrowRight') tournerPage(1);
+      if (e.key === 'ArrowLeft') tournerPage(-1);
+      if (e.key === 'Escape') quitterLecture();
+    });
+    window.addEventListener('resize', () => { if (lecture && ecranCourant === 'lecture') montrerLecture(); });
+  })();
 
   /* ---------- RÉCAP DU MOIS ---------- */
   function statsMois(an, mois) {
     const pages = etat.pages.filter(p => { const d = dateDe(p.date); return d.getFullYear() === an && d.getMonth() === mois; })
       .sort((a, b) => a.date.localeCompare(b.date));
-    const mots = pages.reduce((n, p) => n + (p.texte.trim() ? p.texte.trim().split(/\s+/).length : 0), 0);
+    const mots = pages.reduce((n, p) => { const t = texteDe(p); return n + (t ? t.split(/\s+/).length : 0); }, 0);
     const humeurs = {}, stickers = {};
     pages.forEach(p => {
       if (p.humeur) humeurs[p.humeur] = (humeurs[p.humeur] || 0) + 1;
@@ -1951,7 +2325,8 @@
     });
     const top = Object.entries(stickers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
     const nom = new Date(an, mois, 1).toLocaleDateString('fr-FR', { month: 'long' });
-    return { an, mois, nom, pages, mots, humeurs, top };
+    const racontes = pages.filter(p => texteDe(p)).length;
+    return { an, mois, nom, pages, mots, racontes, humeurs, top };
   }
   const barreHumeurs = st => {
     const total = Object.values(st.humeurs).reduce((a, b) => a + b, 0);
@@ -1968,7 +2343,7 @@
   const capitale = t => t.charAt(0).toUpperCase() + t.slice(1);
 
   function troisPages(pages) {
-    const deco = [...pages].sort((a, b) => b.stickers.length - a.stickers.length)[0];
+    const deco = [...pages].sort((a, b) => decosDe(b).length - decosDe(a).length)[0];
     const choix = [];
     const ajouter = (p, titre) => { if (p && !choix.some(c => c.p === p)) choix.push({ p, titre }); };
     ajouter(pages[0], 'La première');
@@ -1982,8 +2357,10 @@
     const st = statsMois(an, mois);
     if (!st.pages.length) { toast('Écris une première page pour voir ton récap'); return; }
     suivre('recap_ouvert');
+    noterNiveau('attachement');
+    etat.rituels.recap = [st.an, String(st.mois + 1).padStart(2, '0')].join('-') > (etat.rituels.recap || '') ? [st.an, String(st.mois + 1).padStart(2, '0')].join('-') : etat.rituels.recap;
+    sauver();
     const nom = capitale(st.nom);
-    const jours = new Set(st.pages.map(p => p.date)).size;
     const fonds = {};
     st.pages.forEach(p => { fonds[p.fond] = (fonds[p.fond] || 0) + 1; });
     const fondsTries = Object.entries(fonds).sort((a, b) => b[1] - a[1]).map(([id]) => id).filter(id => fond(id));
@@ -2000,7 +2377,7 @@
           <p class="surtitre">Ton mois de</p>
           <h1 class="rc-grand">${nom}</h1>
           <div class="rc-collage">${collage.map((id, k) => `<img src="${imgSticker(id)}" alt="" style="left:${POSES[k][0]}%;top:${POSES[k][1]}%;width:${POSES[k][2]}%;rotate:${POSES[k][3]}deg;animation-delay:${200 + k * 120}ms">`).join('')}</div>
-          <p class="rc-sous">${st.pages.length} page${st.pages.length > 1 ? 's' : ''} · ${jours} jour${jours > 1 ? 's' : ''} d'écriture · ${st.mots} mot${st.mots > 1 ? 's' : ''}</p>
+          <p class="rc-sous">${st.pages.length} page${st.pages.length > 1 ? 's' : ''}${st.racontes ? ` · ${st.racontes} jour${st.racontes > 1 ? 's' : ''} raconté${st.racontes > 1 ? 's' : ''} · ${st.mots} mot${st.mots > 1 ? 's' : ''}` : ''}</p>
         </div>`,
     }, totalHumeurs ? {
       classe: 'rc-palette',
@@ -2029,8 +2406,8 @@
           <div class="rc-podium">${st.top.map((id, k) => `<figure style="animation-delay:${k * 160}ms"><img src="${imgSticker(id)}" alt=""><figcaption><b>${echappe(sticker(id).nom)}</b><span>${comptes[id]} page${comptes[id] > 1 ? 's' : ''}</span></figcaption></figure>`).join('')}</div>
         </div>`,
     });
-    const choisies = troisPages(st.pages);
-    diapos.push({
+    const choisies = troisPages(st.pages.filter(p => remplie(p) && !p.masque)); // pas celles qu'elle a écartées
+    if (choisies.length) diapos.push({
       classe: 'rc-pages',
       html: `<div class="rc-contenu">
           <p class="surtitre">${choisies.length > 1 ? `${choisies.length} pages à redécouvrir` : 'Une page à redécouvrir'}</p>
@@ -2048,7 +2425,7 @@
           b.setAttribute('aria-label', `Ouvrir la page du ${dateLongue(p.date)}`);
           b.appendChild(rendrePage(p, 104));
           b.insertAdjacentHTML('beforeend', `<span>${titre}</span>`);
-          b.addEventListener('click', e => { e.stopPropagation(); fermerRecap(); ouvrirEditeur(p.date); });
+          b.addEventListener('click', e => { e.stopPropagation(); fermerRecap(); ouvrirLecture(p, { titre }); });
           ev.appendChild(b);
         });
       },
@@ -2187,7 +2564,9 @@
     const d = new Date();
     const prec = new Date(d.getFullYear(), d.getMonth() - 1, 1);
     const st = statsMois(prec.getFullYear(), prec.getMonth());
-    if (d.getDate() > 7 || !st.pages.length) { z.innerHTML = ''; return; }
+    // Il reste là jusqu'à ce qu'elle l'ouvre, au plus tard le 20. Ensuite, tous les mois sont dans « Récap ».
+    const cle = `${st.an}-${String(st.mois + 1).padStart(2, '0')}`;
+    if (!st.pages.length || d.getDate() > 20 || (d.getDate() > 7 && (etat.rituels.recap || '') >= cle)) { z.innerHTML = ''; return; }
     z.innerHTML = `<button class="carte carte-recap" id="btn-recap-accueil" type="button">
         <div><p class="surtitre">Ton récap est prêt</p>
         <h2 class="titre-2" style="text-transform:capitalize">${st.nom}</h2>
@@ -2197,41 +2576,37 @@
   }
 
   /* ---------- ENVELOPPE BONUS DE LA SEMAINE ---------- */
-  // 3 pages dans la semaine = une enveloppe bonus. Rien ne se perd si on écrit moins.
+  // 3 pages créées en 7 jours = une enveloppe bonus. On compte en jours glissants : commencer un samedi ne
+  // fait rien perdre le lundi. Une page posée automatiquement ne compte pas, une page déjà récompensée non plus.
+  // bonus.semaine garde la date de la dernière enveloppe bonus gagnée.
   const PAGES_POUR_BONUS = 3;
-  function lundiDe(d = new Date()) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)); return isoDe(x); }
-  function pagesCetteSemaine() {
-    const debut = lundiDe(), fin = isoDe(new Date(dateDe(debut).getFullYear(), dateDe(debut).getMonth(), dateDe(debut).getDate() + 6));
-    return etat.pages.filter(p => p.date >= debut && p.date <= fin && (p.texte.trim() || p.stickers.length)).length;
-  }
+  const pagesPourBonus = () => etat.pages.filter(p => creee(p) && p.date > jourDecale(0, 7) && p.date <= aujourdhui() && p.date > (etat.bonus.semaine || '')).length;
   function verifierBonusSemaine() {
-    if (pagesCetteSemaine() < PAGES_POUR_BONUS || etat.bonus.semaine === lundiDe()) return false;
-    etat.bonus.semaine = lundiDe();
+    if (pagesPourBonus() < PAGES_POUR_BONUS) return false;
+    etat.bonus.semaine = aujourdhui();
     etat.bonus.dispo++;
     sauver();
     return true;
   }
   function rendreBonus() {
     const z = $('#accueil-bonus');
-    const n = Math.min(pagesCetteSemaine(), PAGES_POUR_BONUS);
+    const n = Math.min(pagesPourBonus(), PAGES_POUR_BONUS);
     if (etat.bonus.dispo > 0) {
       z.innerHTML = `<button class="carte carte-bonus dispo" id="btn-bonus" type="button">
           <div class="mini-enveloppe">${dessinEnveloppe()}</div>
-          <div><p class="surtitre">Cadeau de la semaine</p><h2 class="titre-2">Une enveloppe bonus t'attend</h2>
-          <p class="discret">Pour tes ${PAGES_POUR_BONUS} pages cette semaine.</p></div></button>`;
+          <div><p class="surtitre">Cadeau</p><h2 class="titre-2">Une enveloppe bonus t'attend</h2>
+          <p class="discret">Pour tes ${PAGES_POUR_BONUS} dernières pages.</p></div></button>`;
       $('#btn-bonus').addEventListener('click', () => lancerOuverture({ bonus: true }));
       return;
     }
-    const gagnee = etat.bonus.semaine === lundiDe();
     const ouverte = !enveloppeDispo() && etat.dernierTirage.length;
     z.innerHTML = `<div class="carte carte-enveloppes">
         ${ouverte ? `<div class="ce-ligne"><div class="recap-tirage">${etat.dernierTirage.map(miniTirage).join('')}</div>
           <p class="discret">Ta prochaine enveloppe arrive demain matin.</p></div>` : ''}
         <div class="ce-ligne bonus">
           <div class="points-semaine" aria-hidden="true">${[0, 1, 2].map(i => `<i class="${i < n ? 'plein' : ''}"></i>`).join('')}</div>
-          <p class="discret">${gagnee ? 'Enveloppe bonus de la semaine ouverte. La prochaine arrive lundi.'
-            : n === 0 ? `${PAGES_POUR_BONUS} pages cette semaine, et une enveloppe bonus est à toi.`
-            : `${n} page${n > 1 ? 's' : ''} cette semaine. Encore ${PAGES_POUR_BONUS - n} pour une enveloppe bonus.`}</p>
+          <p class="discret">${n === 0 ? `${PAGES_POUR_BONUS} pages en 7 jours, et une enveloppe bonus est à toi.`
+            : `${pluriel(n, 'page')} ces 7 derniers jours. Encore ${PAGES_POUR_BONUS - n} pour une enveloppe bonus.`}</p>
         </div>
         ${ouverte && OUTILS_DE_TEST ? '<button class="lien" id="btn-test-env" type="button">Test : rouvrir une enveloppe</button>' : ''}
       </div>`;
@@ -2239,11 +2614,7 @@
     if (rouvrir) rouvrir.addEventListener('click', () => { etat.derniereEnveloppe = null; sauver(); rendreAccueil(); });
   }
 
-  /* ---------- SUGGESTION DU MOMENT (une seule à la fois) ---------- */
-  // Après la première page : être prévenue du lancement. Après quelques jours d'écriture : un rappel le soir.
-  // La liste d'attente vit sur le serveur de Yori (Supabase). La clé ci-dessous est la clé publique :
-  // elle ne permet que d'ajouter une adresse, jamais de lire la liste.
-  const SERVEUR = { url: 'https://evjrfgwwmbmaszwdsong.supabase.co', cle: 'sb_publishable_soMdgMRZLMmKKYaq452gGQ_LJMFXKsw' };
+  /* ---------- LISTE D'ATTENTE ET VOTE ---------- */
   const MENTION_LISTE = 'lancement-v1'; // version du texte affiché sous le formulaire
   // Le lien d'une vidéo (getyori.app/?v=souvenirs) : on le garde pour savoir quelle vidéo a donné envie.
   const videoValide = v => /^[a-z0-9_-]{1,40}$/.test(v || '');
@@ -2270,25 +2641,127 @@
       body: JSON.stringify({ p_choix: choix, p_video: etat.profil.video || null }),
     }).then(r => { if (!r.ok) throw new Error('refus ' + r.status); });
   }
-  const joursEcrits = () => new Set(etat.pages.filter(p => p.texte.trim() || p.stickers.length).map(p => p.date)).size;
+  const joursEcrits = () => new Set(etat.pages.filter(creee).map(p => p.date)).size;
+  /* ---------- PROTÉGER LE JOURNAL ---------- */
+  // Safari efface les données d'un site resté une semaine sans visite. Deux façons de l'éviter : la sauvegarde,
+  // ou Yori posé sur l'écran d'accueil. Et le navigateur intégré d'une app (TikTok, Instagram…) range le journal
+  // à part : ouvert ensuite dans Safari ou Chrome, il paraîtrait vide. On prévient donc dès le premier écran.
+  const APPAREIL = navigator.userAgent || '';
+  const IOS = /iPhone|iPad|iPod/.test(APPAREIL) || (/Macintosh/.test(APPAREIL) && navigator.maxTouchPoints > 1);
+  const ANDROID = /Android/.test(APPAREIL);
+  const DANS_APP = [[/musical_ly|BytedanceWebview|TikTok|trill_/i, 'TikTok'], [/Instagram/i, 'Instagram'], [/FBAN|FBAV|FB_IAB/, 'Facebook'], [/Snapchat/i, 'Snapchat'], [/Pinterest/i, 'Pinterest']]
+    .filter(([motif]) => motif.test(APPAREIL)).map(([, nom]) => nom)[0] || null;
+  const surEcranAccueil = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  let invitationInstaller = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); invitationInstaller = e; });
+  // Demande au navigateur de ne pas faire le ménage ici (Firefox poserait une question à l'écran : on s'abstient).
+  function demanderDeGarder() {
+    try { if (!/Firefox/.test(APPAREIL) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch { /* rien */ }
+  }
+
+  function lienYori() { // l'adresse à rouvrir ailleurs, avec le cadeau et la vidéo d'origine s'il y en a
+    const p = new URLSearchParams();
+    if (etat.profil.video) p.set('v', etat.profil.video);
+    if (etat.cadeauEnAttente) p.set('cadeau', versCode(etat.cadeauEnAttente));
+    return `${location.origin}${location.pathname}${p.size || [...p].length ? `?${p}` : ''}`;
+  }
+  function feuilleAutreNavigateur() {
+    const nav = IOS ? 'Safari' : 'ton navigateur';
+    ouvrirFeuille(`<div class="detail pas-a-pas"><h3>Ouvre Yori dans ${nav}</h3>
+      <p class="discret">Ici, tu es dans ${DANS_APP}. Ton journal resterait enfermé dedans, et tu ne le retrouverais pas ailleurs.</p>
+      <ol class="etapes-aide"><li>Touche les <b>trois points</b> ou la flèche de partage, en haut ou en bas de l'écran.</li><li>Choisis <b>Ouvrir dans le navigateur</b>${IOS ? ' ou <b>Ouvrir dans Safari</b>' : ''}.</li></ol>
+      <p class="discret">Tu ne trouves pas ? Copie le lien et colle-le dans ${nav}.</p>
+      <button class="bouton terracotta plein" id="an-copier" type="button">Copier le lien</button>
+      <input class="champ lien-a-copier" id="an-lien" readonly value="${echappe(lienYori())}" aria-label="Le lien de Yori"></div>`, el => {
+      $('#an-copier', el).addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(lienYori()); toast('Lien copié'); }
+        catch { const c = $('#an-lien', el); c.focus(); c.select(); toast('Garde ton doigt sur le lien pour le copier'); }
+      });
+    });
+  }
+
+  // Poser Yori sur l'écran d'accueil. Sur iPhone, l'icône ouvre un journal à part : il faut d'abord la sauvegarde.
+  async function feuilleInstaller() {
+    if (DANS_APP) { feuilleAutreNavigateur(); return; }
+    if (invitationInstaller) {
+      const i = invitationInstaller; invitationInstaller = null;
+      i.prompt();
+      const r = await i.userChoice.catch(() => null);
+      if (r && r.outcome === 'accepted') { toast('Yori est sur ton écran d’accueil'); suivre('ecran_accueil'); }
+      rafraichirEcran();
+      return;
+    }
+    if (IOS && serveur && !serveur.session && etat.pages.some(remplie)) {
+      ouvrirFeuille(`<div class="detail pas-a-pas"><h3>D'abord, ta sauvegarde</h3>
+        <p class="discret">Sur iPhone, l'icône de l'écran d'accueil ouvre un journal tout neuf. Avec ta sauvegarde, tu y retrouveras tes pages en un instant.</p>
+        <button class="bouton terracotta plein" id="in-sauver" type="button">Sauvegarder mon journal</button></div>`, el => $('#in-sauver', el).addEventListener('click', () => feuilleSauvegarde()));
+      return;
+    }
+    const etapes = IOS
+      ? ['Touche <b>Partager</b>, le carré avec une flèche. Si tu ne le vois pas, il est dans le menu <b>…</b>', 'Choisis <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.', 'Ouvre Yori depuis sa nouvelle icône, touche <b>J’ai déjà un journal</b> et donne ton e-mail.']
+      : ANDROID ? ['Ouvre le menu <b>⋮</b> de ton navigateur.', 'Choisis <b>Ajouter à l’écran d’accueil</b> ou <b>Installer l’application</b>.']
+      : ['Sur ton téléphone, ouvre Yori dans ton navigateur.', 'Dans le menu ou le partage, choisis <b>Sur l’écran d’accueil</b>.'];
+    ouvrirFeuille(`<div class="detail pas-a-pas"><h3>Yori sur ton écran d'accueil</h3>
+      <p class="discret">Ton journal s'ouvre d'un geste, en plein écran.</p>
+      <ol class="etapes-aide">${etapes.map(e => `<li>${e}</li>`).join('')}</ol>
+      <button class="bouton plein" id="in-ok" type="button">Compris</button></div>`, el => $('#in-ok', el).addEventListener('click', () => { suivre('aide_ecran_accueil'); fermerFeuille(); }));
+  }
+
+  /* ---------- PROPOSITIONS DE L'ACCUEIL (une seule à la fois) ---------- */
+  // La plus utile d'abord. Aucune ne bloque les suivantes : après trois jours sans réponse, elle laisse sa place.
   function rendreSuggestion() {
     const z = $('#accueil-suggestion');
-    const p = etat.profil;
-    let inscrite = false;
-    try { inscrite = localStorage.getItem('yori_subscribed') === 'true'; } catch { /* rien */ }
+    const p = etat.profil, jours = joursEcrits();
+    const carte = (surtitre, titre, texte, oui, non) => `<div class="carte suggestion">
+        <p class="surtitre">${surtitre}</p><h2 class="titre-2">${titre}</h2><p class="discret">${texte}</p>
+        <button class="bouton terracotta petit" id="sg-oui" type="button">${oui}</button>
+        ${non ? `<button class="lien" id="sg-non" type="button">${non}</button>` : ''}</div>`;
+    const brancher = (oui, non) => {
+      $('#sg-oui', z).addEventListener('click', oui);
+      if ($('#sg-non', z)) $('#sg-non', z).addEventListener('click', () => { non(); sauver(); rendreSuggestion(); });
+    };
     // Avant tout le reste : prévenir quand une page existe en deux versions.
     if ((etat.copies || []).length && p.copiesAVoir) {
       const x = etat.copies[etat.copies.length - 1];
-      z.innerHTML = `<div class="carte suggestion">
-          <p class="surtitre">Rien n'est perdu</p>
-          <h2 class="titre-2">Deux versions d'une même page</h2>
-          <p class="discret">${x.de === 'lettre' ? 'Une lettre' : `Ta page du ${dateLongue(x.ref)}`} a été modifiée sur deux appareils. Yori a gardé les deux.</p>
-          <button class="bouton terracotta petit" id="sg-copies" type="button">Voir l'autre version</button>
-        </div>`;
-      $('#sg-copies', z).addEventListener('click', feuilleCopies);
+      z.innerHTML = carte('Rien n\'est perdu', 'Deux versions d\'une même page', `${x.de === 'lettre' ? 'Une lettre' : `Ta page du ${dateLongue(x.ref)}`} a été modifiée sur deux appareils. Yori a gardé les deux.`, 'Voir l\'autre version');
+      brancher(feuilleCopies);
       return;
     }
-    if (!p.listeAttente && !inscrite && joursEcrits() >= 1) {
+    if (enRetour()) { z.innerHTML = ''; return; } // au retour, une seule chose à la fois
+    let inscrite = false;
+    try { inscrite = localStorage.getItem('yori_subscribed') === 'true'; } catch { /* rien */ }
+    const premierJour = !etat.pages.some(x => creee(x) && x.date < aujourdhui());
+    const lettreLe = dateDe(jourDecale(0, -7)).toLocaleDateString('fr-FR', { weekday: 'long' });
+
+    const candidates = [
+      { id: 'navigateur', si: !!DANS_APP && jours >= 1, montrer() {
+        z.innerHTML = carte('Pour ne pas perdre ton journal', `Tu es dans ${DANS_APP}`, 'Tes pages sont rangées ici, et nulle part ailleurs. Sauvegarde-les, puis ouvre Yori dans ton navigateur.', 'Sauvegarder mon journal', 'Plus tard');
+        brancher(() => feuilleSauvegarde(), () => { p.navigateurVu = true; });
+      } },
+      // La sauvegarde se propose dès le lendemain de la première page, puis une seconde fois quand le journal a grandi.
+      { id: 'sauvegarde', si: comptesVisibles() && !serveur.session && ((!p.sauvegardeProposee && (!premierJour || jours >= 2)) || (p.sauvegardeProposee && !p.sauvegardeProposee2 && jours >= 8)), montrer() {
+        z.innerHTML = carte('Pour ne rien perdre', 'Mets ton journal à l\'abri', `Tes pages vivent seulement sur ce téléphone${IOS && !surEcranAccueil() ? ', et l\'iPhone peut les effacer après une semaine sans visite' : ''}. Sauvegarde-les pour les retrouver partout. C'est gratuit.`, 'Sauvegarder mon journal', 'Plus tard');
+        brancher(() => feuilleSauvegarde(), () => { if (p.sauvegardeProposee) p.sauvegardeProposee2 = true; p.sauvegardeProposee = true; });
+      } },
+      { id: 'lettre', si: !etat.lettres.length && !p.lettreProposee && jours >= 1 && !premierJour, montrer() {
+        z.innerHTML = carte('Un petit rendez-vous', 'Écris à toi, dans une semaine', `Une lettre scellée, à ouvrir ${lettreLe} prochain. Comme une enveloppe, mais de toi.`, 'Écrire ma lettre', 'Une autre fois');
+        brancher(ecrireLettre, () => { p.lettreProposee = true; });
+      } },
+      { id: 'installer', si: (IOS || ANDROID) && !DANS_APP && !surEcranAccueil() && !p.installerPropose && jours >= 2 && (!IOS || !serveur || !!serveur.session), montrer() {
+        z.innerHTML = carte('Toujours à portée', 'Yori sur ton écran d\'accueil', 'Ton journal s\'ouvre d\'un geste, en plein écran, comme une app.', 'Voir comment faire', 'Non merci');
+        brancher(feuilleInstaller, () => { p.installerPropose = true; });
+      } },
+      { id: 'liste', si: !p.listeAttente && !inscrite && jours >= 4, montrer: montrerListeAttente },
+    ].filter(c => c.si && !(c.id === 'navigateur' && p.navigateurVu));
+    if (!candidates.length) { z.innerHTML = ''; return; }
+    p.vues = p.vues || {};
+    const tours = c => Math.floor(((p.vues[c.id] || {}).n || 0) / 3);
+    const deja = candidates.find(c => (p.vues[c.id] || {}).le === aujourdhui()); // celle du jour ne change pas en cours de route
+    const choisie = deja || [...candidates].sort((a, b) => tours(a) - tours(b))[0]; // tri stable : à égalité, l'ordre ci-dessus
+    if (!deja) { p.vues[choisie.id] = { n: ((p.vues[choisie.id] || {}).n || 0) + 1, le: aujourdhui() }; sauver(); }
+    choisie.montrer();
+
+    function montrerListeAttente() {
       z.innerHTML = `<div class="carte suggestion">
           <p class="surtitre">Bientôt sur iPhone et Android</p>
           <h2 class="titre-2">Yori en app, ça te dit ?</h2>
@@ -2313,57 +2786,14 @@
         rejoindreListe(email).then(() => {
           try { localStorage.setItem('yori_subscribed', 'true'); } catch { /* rien */ }
           p.listeAttente = 'oui'; sauver();
-          suivre('liste_attente', { source: 'app' });
+          suivre('liste_attente');
           z.innerHTML = `<div class="carte suggestion merci"><h2 class="titre-2">Merci, c'est noté !</h2><p class="discret">On t'écrit le jour de la sortie. D'ici là, ton journal t'attend ici.</p></div>`;
         }).catch(() => {
           btn.disabled = false; btn.textContent = texte;
           toast(navigator.onLine === false ? 'Pas de connexion pour l’instant. Réessaie un peu plus tard.' : 'Ça n’a pas marché cette fois. Réessaie dans un instant.');
         });
       });
-      return;
     }
-    if (comptesVisibles() && !serveur.session && !p.sauvegardeProposee && joursEcrits() >= 2) {
-      z.innerHTML = `<div class="carte suggestion">
-          <p class="surtitre">Pour ne rien perdre</p>
-          <h2 class="titre-2">Mets ton journal à l'abri</h2>
-          <p class="discret">Pour l'instant, tes pages vivent seulement sur ce téléphone. Sauvegarde-les pour les retrouver partout. C'est gratuit.</p>
-          <button class="bouton terracotta petit" id="sg-sauver" type="button">Sauvegarder mon journal</button>
-          <button class="lien" id="sg-non" type="button">Plus tard</button>
-        </div>`;
-      $('#sg-sauver', z).addEventListener('click', () => feuilleSauvegarde());
-      $('#sg-non', z).addEventListener('click', () => { p.sauvegardeProposee = true; sauver(); rendreSuggestion(); });
-      return;
-    }
-    if (!p.rappel && !p.rappelPropose && joursEcrits() >= 3) {
-      z.innerHTML = `<div class="carte suggestion">
-          <p class="surtitre">Ça devient une habitude</p>
-          <h2 class="titre-2">Un petit rappel le soir ?</h2>
-          <p class="discret">Un message tout doux pour penser à ta page, à l'heure qui te va.</p>
-          <div class="choix-ligne" role="group" aria-label="Heure du rappel">${['20:00', '21:00', '22:00'].map(h => `<button type="button" data-h="${h}">${h.replace(':00', ' h')}</button>`).join('')}</div>
-          <button class="lien" id="sg-non" type="button">Non merci</button>
-        </div>`;
-      $('#sg-non', z).addEventListener('click', () => { p.rappelPropose = true; sauver(); rendreSuggestion(); });
-      $$('[data-h]', z).forEach(b => b.addEventListener('click', async () => {
-        p.rappel = b.dataset.h; p.rappelPropose = true; sauver();
-        try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch { /* rien */ }
-        toast(`Rappel à ${b.dataset.h.replace(':00', ' h')}, modifiable dans Moi`);
-        rendreSuggestion();
-      }));
-      return;
-    }
-    if (!etat.lettres.length && !p.lettreProposee && joursEcrits() >= 2) {
-      z.innerHTML = `<div class="carte suggestion">
-          <p class="surtitre">Une idée pour ce soir</p>
-          <h2 class="titre-2">Écris à toi, dans six mois</h2>
-          <p class="discret">Une lettre scellée, qui t'attendra ici le moment venu. Comme une enveloppe, mais de toi.</p>
-          <button class="bouton terracotta petit" id="sg-lettre" type="button">Écrire ma lettre</button>
-          <button class="lien" id="sg-non" type="button">Une autre fois</button>
-        </div>`;
-      $('#sg-lettre', z).addEventListener('click', ecrireLettre);
-      $('#sg-non', z).addEventListener('click', () => { p.lettreProposee = true; sauver(); rendreSuggestion(); });
-      return;
-    }
-    z.innerHTML = '';
   }
 
   /* ---------- COLLECTION TERMINÉE ---------- */
@@ -2383,6 +2813,277 @@
     return nouvelles;
   }
   const annoncerCollections = noms => noms.forEach((n, i) => setTimeout(() => toast(`Collection ${n} terminée ! +${PETALES_COLLECTION} pétales`), i * 2400));
+
+  const annoncerProgres = () => {
+    annoncerCollections(verifierCollections());
+    const p = verifierPaliers();
+    if (p.length) setTimeout(() => toast(textePalier(p[0]).replace(/<[^>]+>/g, '')), 2400);
+  };
+
+  /* ---------- CE QUE CHAQUE COLLECTION PERMET DE CRÉER ---------- */
+  // 3 stickers : une idée de page. 6 : un papier offert. 9 : une couverture pour son journal.
+  const collection = id => D.collections.find(c => c.id === id);
+  const nbDe = id => D.stickers.filter(s => s.collection === id && etat.stickers[s.id]).length;
+  const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+  function verifierPaliers() {
+    const nouveaux = [];
+    D.collections.forEach(c => {
+      const a = D.ateliers[c.id], atteints = D.paliers.filter(x => nbDe(c.id) >= x).length;
+      for (let i = etat.ateliers[c.id] || 0; i < atteints; i++) {
+        if (i === 1) { if (!etat.fonds[a.papier]) noterDecouverte('fond', a.papier); etat.fonds[a.papier] = (etat.fonds[a.papier] || 0) + 1; }
+        if (i === 2 && !etat.carnet.gagnees.includes(`coll:${c.id}`)) etat.carnet.gagnees.push(`coll:${c.id}`);
+        nouveaux.push({ c, i });
+      }
+      if (atteints > (etat.ateliers[c.id] || 0)) etat.ateliers[c.id] = atteints;
+    });
+    if (nouveaux.length) sauver();
+    return nouveaux.sort((x, y) => y.i - x.i);
+  }
+  function textePalier({ c, i }) {
+    const a = D.ateliers[c.id];
+    return i === 0 ? `<span><b>${c.nom}</b> t'offre une idée de page : « ${a.page} »</span>`
+      : i === 1 ? `<span><b>${c.nom}</b> t'offre un papier : ${fond(a.papier).nom}</span>`
+      : `<span><b>${c.nom}</b> t'offre une couverture pour ton journal</span>`;
+  }
+  function ligneAtelier(c) {
+    const n = nbDe(c.id), a = D.ateliers[c.id], i = D.paliers.findIndex(x => n < x);
+    const gain = ['cette idée de page', 'un papier offert', 'une couverture pour ton journal'][i];
+    return `<button type="button" class="atelier-ligne${n >= D.paliers[0] ? ' ouvert' : ''}" data-atelier="${c.id}">
+        <span><b>À créer : ${a.page}</b><small>${i < 0 ? 'Tout est à toi : la page, le papier et la couverture' : `Encore ${pluriel(D.paliers[i] - n, 'sticker')} pour ${gain}`}</small></span>${FLECHE}</button>`;
+  }
+  function feuilleAtelier(id) {
+    const c = collection(id), a = D.ateliers[id], n = nbDe(id);
+    const miens = D.stickers.filter(s => s.collection === id && etat.stickers[s.id]).sort((x, y) => ORDRE_RARETE[y.rarete] - ORDRE_RARETE[x.rarete]);
+    const etape = (i, titre, detail, visuel) => `<li class="${n >= D.paliers[i] ? 'fait' : ''}"><div class="at-visuel">${visuel}</div><div><b>${titre}</b><small>${n >= D.paliers[i] ? detail : `Encore ${pluriel(D.paliers[i] - n, 'sticker')}`}</small></div></li>`;
+    ouvrirFeuille(`<h3>${a.page}</h3>
+      <p class="discret">${c.nom} : tu as ${pluriel(n, 'sticker')} pour décorer cette page.</p>
+      <ul class="at-etapes">
+        ${etape(0, 'L’idée de page', a.questions.join(' · '), `<span class="at-page">${CRAYON}</span>`)}
+        ${etape(1, `Le papier ${fond(a.papier).nom}`, 'Il est dans tes fonds', `<img src="${imgFond(a.papier)}" alt="">`)}
+        ${etape(2, 'La couverture', 'Elle est dans ton journal', couvertureHTML(`coll:${id}`, 40))}
+      </ul>
+      ${n >= D.paliers[0] ? '<button class="bouton terracotta plein" id="at-creer" type="button">Créer cette page</button>' : '<button class="bouton plein" id="at-ok" type="button">D’accord</button>'}
+      ${n >= D.paliers[2] && etat.carnet.couv !== `coll:${id}` ? '<button class="lien" id="at-couv" type="button">Mettre cette couverture</button>' : ''}`, el => {
+      const surClic = (q, g) => { const b = $(q, el); if (b) b.addEventListener('click', g); };
+      surClic('#at-ok', fermerFeuille);
+      surClic('#at-creer', () => { suivre('page_collection'); commencerPage({ nom: a.page, questions: a.questions, papier: a.papier, stickers: miens.slice(0, 2).map(s => s.id) }); });
+      surClic('#at-couv', () => { etat.carnet.couv = `coll:${id}`; sauver(); fermerFeuille(); toast('Ton journal a une nouvelle couverture'); });
+    });
+  }
+
+  /* ---------- LE CARNET : SON NOM ET SA COUVERTURE ---------- */
+  function couverture(id) {
+    const base = D.couvertures.find(c => c.id === id);
+    if (base) return base;
+    const coll = String(id).startsWith('coll:') && D.ateliers[id.slice(5)];
+    if (!coll) return D.couvertures[0];
+    const miens = D.stickers.filter(s => s.collection === id.slice(5) && etat.stickers[s.id]).sort((a, b) => ORDRE_RARETE[b.rarete] - ORDRE_RARETE[a.rarete]);
+    return { id, nom: collection(id.slice(5)).nom, couleurs: coll.couleurs, motif: miens.slice(0, 3).map(s => s.id) };
+  }
+  const varsCouverture = id => couverture(id).couleurs.map((c, i) => `--c${i + 1}:${c}`).join(';');
+  function couvertureHTML(id, pw, nom) {
+    const c = couverture(id);
+    return `<div class="couv" style="--pw:${pw}px;${varsCouverture(id)}" aria-hidden="true">${(c.motif || []).map((s, i) => `<img class="couv-motif m${i}" src="${imgSticker(s)}" alt="">`).join('')}${nom ? `<div class="couv-etiquette">${echappe(nom)}</div>` : ''}</div>`;
+  }
+  const nomCarnet = () => etat.carnet.nom || 'Mon journal';
+  const couverturesAMoi = () => [...D.couvertures.filter(c => !c.gagner || etat.carnet.gagnees.includes(c.id)).map(c => c.id), ...etat.carnet.gagnees.filter(id => id.startsWith('coll:'))];
+  function champsCarnet() {
+    const miennes = couverturesAMoi();
+    return `<div class="carnet-apercu" id="cn-apercu">${couvertureHTML(etat.carnet.couv, 132, nomCarnet())}</div>
+      <label class="invisible" for="cn-nom">Le nom de mon journal</label>
+      <input class="champ" id="cn-nom" type="text" maxlength="28" placeholder="Mon journal" value="${echappe(etat.carnet.nom)}" autocomplete="off">
+      <div class="couvertures" role="radiogroup" aria-label="Couverture">${miennes.map(id => `<button type="button" role="radio" aria-checked="${etat.carnet.couv === id}" data-couv="${id}" aria-label="${echappe(couverture(id).nom)}">${couvertureHTML(id, 48)}</button>`).join('')}</div>
+      <p class="discret cn-venir">D'autres couvertures se gagnent avec tes premiers souvenirs et tes collections.</p>`;
+  }
+  function brancherCarnet(el) {
+    const champ = $('#cn-nom', el);
+    const apercu = () => { $('#cn-apercu', el).innerHTML = couvertureHTML(etat.carnet.couv, 132, nomCarnet()); };
+    champ.addEventListener('input', () => { etat.carnet.nom = champ.value.trim(); sauver(); apercu(); suivre('nom_du_journal'); });
+    $$('[data-couv]', el).forEach(b => b.addEventListener('click', () => {
+      etat.carnet.couv = b.dataset.couv; sauver(); apercu(); suivre('couverture');
+      $$('[data-couv]', el).forEach(x => x.setAttribute('aria-checked', String(x === b)));
+    }));
+  }
+  function feuilleCarnet() {
+    ouvrirFeuille(`<div class="detail"><h3>Mon journal</h3><p class="discret">Donne-lui un nom, choisis sa couverture.</p>${champsCarnet()}
+      <button class="bouton terracotta plein" id="cn-ok" type="button">C'est bon</button></div>`, el => {
+      brancherCarnet(el);
+      $('#cn-ok', el).addEventListener('click', fermerFeuille);
+    }, { fermeture: () => { if (ecranCourant === 'journal') rendreJournal(); } });
+  }
+  // En haut du journal : le carnet, et la prochaine lettre qui attend son jour.
+  function rendreCarnet() {
+    const z = $('#journal-carnet'), pages = etat.pages.filter(remplie), n = pages.length;
+    $('#journal-titre').textContent = nomCarnet();
+    const l = etat.lettres.filter(x => !x.ouverte).sort((a, b) => a.arrive.localeCompare(b.arrive))[0];
+    const arrivee = l && l.arrive <= aujourdhui();
+    const jourLettre = l && (l.arrive < jourDecale(0, -7) ? dateDe(l.arrive).toLocaleDateString('fr-FR', { weekday: 'long' }) : `le ${dateComplete(l.arrive)}`);
+    z.innerHTML = `${n ? `<button type="button" class="carte carnet-carte" id="cn-ouvrir">${couvertureHTML(etat.carnet.couv, 74, nomCarnet())}
+        <span><b>${pluriel(n, 'page')}</b><small>Commencé le ${dateComplete(pages.map(p => p.date).sort()[0])}</small><em>Changer son nom ou sa couverture</em></span></button>` : ''}
+      ${l ? `<button type="button" class="carte lettre-fermee" id="cn-lettre"><i class="lf-sceau">${FLEUR}</i><span><b>${arrivee ? 'Ta lettre est arrivée' : `À ouvrir ${jourLettre}`}</b><small>De ta part, ${ilYa(l.ecrite)}.</small></span></button>` : ''}`;
+    if ($('#cn-ouvrir', z)) $('#cn-ouvrir', z).addEventListener('click', feuilleCarnet);
+    if (l) $('#cn-lettre', z).addEventListener('click', () => (arrivee ? ouvrirLettre(l) : toast(`Elle s’ouvrira le ${dateDe(l.arrive).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`)));
+  }
+
+  /* ---------- « MES PREMIERS SOUVENIRS » ---------- */
+  // Trois pages pour lancer son journal. Pas de date limite, rien à perdre, et on peut dire non.
+  const etapesFaites = () => D.premiersSouvenirs.filter(e => etat.projet.etapes[e.id]);
+  const projetOuvert = () => !etat.projet.ferme && !etat.projet.recompense;
+  // Appelée chaque fois qu'une page créée par elle est rangée.
+  function apresCreation(page) {
+    noterNiveau('creation');
+    demanderDeGarder();
+    if (!projetOuvert()) return;
+    const e = etat.projet.etapes;
+    if (page.projet && !e[page.projet]) e[page.projet] = page.date;
+    else if (!e.moment && !Object.values(e).includes(page.date)) e.moment = page.date; // la toute première page compte toujours
+    sauver();
+    if (etapesFaites().length === D.premiersSouvenirs.length) suivre('premiers_souvenirs');
+  }
+  function rendreProjet() {
+    const z = $('#accueil-projet');
+    if (!projetOuvert()) { z.innerHTML = ''; return; }
+    const faites = etapesFaites(), total = D.premiersSouvenirs.length;
+    if (faites.length === total) {
+      z.innerHTML = `<button type="button" class="carte projet-carte fini" id="pj-cadeau">${couvertureHTML('souvenirs', 62)}
+          <span><small class="surtitre">Tes trois premiers souvenirs sont là</small><b class="titre-2">Un cadeau t'attend</b><small class="discret">Une couverture, et trois stickers dans la collection de ton choix.</small></span></button>`;
+      $('#pj-cadeau', z).addEventListener('click', recompenseProjet);
+      return;
+    }
+    const suite = D.premiersSouvenirs.find(e => !etat.projet.etapes[e.id]);
+    const auj = pageDu(aujourdhui()), prise = !!auj && creee(auj);
+    z.innerHTML = `<div class="carte projet-carte">
+        <div class="pj-entete"><div><p class="surtitre">Mes premiers souvenirs</p><h2 class="titre-2">Trois pages pour commencer</h2></div><span class="serie-compte">${faites.length} / ${total}</span></div>
+        <ol class="pj-etapes">${D.premiersSouvenirs.map(e => { const p = etat.projet.etapes[e.id] && pageDu(etat.projet.etapes[e.id]);
+          return `<li class="${etat.projet.etapes[e.id] ? 'faite' : e === suite ? 'suite' : ''}"><div class="pj-vignette" data-v="${p ? p.date : ''}"></div><small>${e.nom}</small></li>`; }).join('')}</ol>
+        ${prise ? `<p class="discret pj-suite">La prochaine : « ${suite.nom} ». Une page neuve t'attend demain, ou un autre jour.</p>`
+          : `<button class="bouton terracotta petit" id="pj-suite" type="button">${suite.nom}</button>`}
+        <p class="discret pj-note">À la fin, une couverture et trois stickers. Pas de date limite.</p>
+        <button class="lien" id="pj-non" type="button">Non merci</button>
+      </div>`;
+    $$('[data-v]', z).forEach(v => { const p = v.dataset.v && pageDu(v.dataset.v); if (p) v.appendChild(rendrePage(p, 54)); });
+    if ($('#pj-suite', z)) $('#pj-suite', z).addEventListener('click', () => { const m = modele(suite.id); commencerPage({ nom: m.nom, questions: m.questions, projet: suite.id }); });
+    $('#pj-non', z).addEventListener('click', () => { etat.projet.ferme = true; sauver(); rendreProjet(); });
+  }
+  // La récompense : la couverture, et trois stickers qui manquent dans la collection de son choix.
+  function recompenseProjet() {
+    const manquants = id => D.stickers.filter(s => s.collection === id && !etat.stickers[s.id] && s.rarete !== 'legendaire');
+    const choix = D.collections.filter(c => manquants(c.id).length >= 3).sort((a, b) => nbDe(b.id) - nbDe(a.id)).slice(0, 4);
+    const donner = lot => {
+      if (etat.projet.recompense) return;
+      etat.projet.recompense = true;
+      if (!etat.carnet.gagnees.includes('souvenirs')) etat.carnet.gagnees.push('souvenirs');
+      etat.carnet.couv = 'souvenirs';
+      lot.forEach(s => { etat.stickers[s.id] = 1; noterDecouverte('sticker', s.id); });
+      sauver();
+      ouvrirFeuille(`<div class="detail"><h3>${lot.length ? 'Ils sont à toi' : 'Elle est à toi'}</h3>
+        <div class="pj-lot">${lot.map(s => `<figure><img src="${imgSticker(s.id)}" alt=""><figcaption>${s.nom}</figcaption></figure>`).join('')}</div>
+        <button class="bouton terracotta plein" id="pj-ok" type="button">Voir mon journal</button></div>`, el => $('#pj-ok', el).addEventListener('click', () => { aller('journal'); annoncerProgres(); }));
+    };
+    ouvrirFeuille(`<div class="detail"><div class="carnet-apercu">${couvertureHTML('souvenirs', 132, nomCarnet())}</div>
+      <h3>Tes premiers souvenirs</h3>
+      <p class="discret">Trois pages, et ton journal a déjà une histoire. Cette couverture est à toi. ${choix.length ? 'Choisis aussi une collection : trois stickers qui te manquent vont la rejoindre.' : ''}</p>
+      ${choix.length ? `<div class="modeles">${choix.map(c => `<button type="button" class="modele" data-c="${c.id}"><b>${c.nom}</b><small>${c.sousTitre}</small></button>`).join('')}</div>` : '<button class="bouton terracotta plein" id="pj-seule" type="button">Merci !</button>'}</div>`, el => {
+      $$('[data-c]', el).forEach(b => b.addEventListener('click', () => donner(manquants(b.dataset.c).sort(() => Math.random() - .5).slice(0, 3))));
+      if ($('#pj-seule', el)) $('#pj-seule', el).addEventListener('click', () => donner([]));
+    });
+  }
+
+  /* ---------- REVENIR APRÈS UNE ABSENCE ---------- */
+  // Une semaine sans ouvrir Yori : on l'accueille, sans compter les jours ni rien reprocher.
+  let jourVisite = null;
+  function noterVisite() {
+    const auj = aujourdhui(), avant = etat.profil.visite;
+    jourVisite = auj;
+    if (avant && avant < auj && ageDe(avant) >= 7 && etat.pages.some(remplie)) etat.profil.retour = auj;
+    if (mesure) mesure.ouvrir({ connue: !avant && (etat.pages.length > 0 || !!etat.derniereEnveloppe) });
+    if (avant !== auj) { etat.profil.visite = auj; sauver(); }
+  }
+  const pageFaiteAujourdhui = () => { const p = pageDu(aujourdhui()); return !!p && creee(p); };
+  const enRetour = () => etat.profil.retour === aujourdhui() && !pageFaiteAujourdhui();
+  function rendreRetour() {
+    const z = $('#accueil-retour');
+    if (!enRetour()) { z.innerHTML = ''; return; }
+    const derniere = pagesSouvenirs().sort((a, b) => b.date.localeCompare(a.date))[0];
+    z.innerHTML = `<div class="carte retour-carte">
+        <h2 class="titre-2">Contente de te retrouver${etat.profil.pseudo ? `, ${echappe(etat.profil.pseudo)}` : ''}</h2>
+        <p class="discret">Ton journal est resté tel que tu l'avais laissé. Par quoi as-tu envie de reprendre ?</p>
+        <div class="rt-choix">
+          ${derniere && !etat.profil.sansSouvenirs ? `<button type="button" class="choix" id="rt-revoir"><div class="rt-page"></div><span>Revoir ma dernière page<small>${dateLongue(derniere.date)}</small></span>${FLECHE}</button>` : ''}
+          <button type="button" class="choix" id="rt-raconter"><i class="cp-icone">${CRAYON}</i><span>Raconter ces derniers jours<small>Une seule page, en quelques mots</small></span>${FLECHE}</button>
+        </div>
+        ${enveloppeDispo() ? '<p class="discret rt-env">Ou ouvre ton enveloppe, juste en dessous, et commence tranquillement.</p>' : ''}
+      </div>`;
+    if ($('#rt-revoir', z)) { $('.rt-page', z).appendChild(rendrePage(derniere, 44)); $('#rt-revoir', z).addEventListener('click', () => ouvrirLecture(derniere, { titre: 'Ta dernière page' })); }
+    $('#rt-raconter', z).addEventListener('click', () => { const m = modele('ces_jours'); commencerPage({ nom: m.nom, questions: m.questions }); });
+  }
+
+  /* ---------- LES RENDEZ-VOUS : DIMANCHE, DÉBUT ET FIN DE MOIS ---------- */
+  // Un seul à la fois, toujours facultatif. Une image et une question, jamais une prédiction.
+  function rituelDuJour() {
+    if (!etat.pages.some(creee) || enRetour()) return null;
+    const d = new Date(), iso = aujourdhui(), mois = iso.slice(0, 7), r = etat.rituels;
+    const dernierJour = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const pagesDuMois = etat.pages.filter(p => creee(p) && p.date.startsWith(mois)).length;
+    if (!etat.profil.sansCartes && d.getDate() <= 3 && r.mois !== mois && r.moisNon !== mois) return 'mois';
+    if (d.getDate() >= dernierJour - 2 && pagesDuMois >= 2 && r.bilan !== mois) return 'bilan';
+    if (!etat.profil.sansCartes && d.getDay() === 0 && r.dimanche !== iso) return 'dimanche';
+    return null;
+  }
+  function rendreRituel() {
+    const z = $('#accueil-rituel'), quoi = rituelDuJour();
+    if (!quoi) { z.innerHTML = ''; return; }
+    const nomMois = new Date().toLocaleDateString('fr-FR', { month: 'long' });
+    const t = {
+      dimanche: ['Le rendez-vous du dimanche', 'Choisis ta carte', 'Trois cartes posées face cachée. Prends celle qui t’attire : elle te pose une question, rien de plus.', 'Choisir ma carte'],
+      mois: [`Pour commencer ${nomMois}`, 'Ta carte du mois', 'Une image et une question, à garder dans un coin de la tête jusqu’au mois prochain.', 'Choisir ma carte'],
+      bilan: [`${capitale(nomMois)} se termine`, 'Ton mois en une page', 'Le meilleur moment, ce que tu as appris, quelqu’un à remercier : réponds à ce qui te parle.', 'Faire ma page'],
+    }[quoi];
+    z.innerHTML = `<div class="carte rituel-carte">
+        ${quoi === 'bilan' ? '' : `<div class="rituel-cartes" aria-hidden="true">${[0, 1, 2].map(() => `<img src="${imgInspiration('dos')}" alt="">`).join('')}</div>`}
+        <p class="surtitre">${t[0]}</p><h2 class="titre-2">${t[1]}</h2><p class="discret">${t[2]}</p>
+        <button class="bouton petit" id="rit-oui" type="button">${t[3]}</button><button class="lien" id="rit-non" type="button">Pas cette fois</button></div>`;
+    const noter = () => {
+      if (quoi === 'dimanche') etat.rituels.dimanche = aujourdhui();
+      else etat.rituels[quoi === 'mois' ? 'moisNon' : 'bilan'] = aujourdhui().slice(0, 7);
+      sauver();
+    };
+    $('#rit-non', z).addEventListener('click', () => { noter(); rendreRituel(); });
+    $('#rit-oui', z).addEventListener('click', () => {
+      if (quoi !== 'bilan') { choisirCarte(quoi); return; }
+      const m = modele('bilan');
+      noter(); suivre('bilan_du_mois');
+      commencerPage({ nom: m.nom, questions: m.questions });
+    });
+  }
+  function choisirCarte(quoi) {
+    const trois = [...D.inspirations].sort(() => Math.random() - .5).slice(0, 3);
+    ouvrirFeuille(`<div class="detail"><h3>${quoi === 'mois' ? 'Ta carte du mois' : 'Ta carte du dimanche'}</h3>
+      <p class="discret" id="cc-consigne">Touche celle qui t'attire.</p>
+      <div class="cc-trois">${trois.map((c, i) => `<button type="button" class="cc-carte" data-i="${i}" aria-label="Carte ${i + 1}"><img src="${imgInspiration('dos')}" alt=""></button>`).join('')}</div>
+      <div id="cc-suite" aria-live="polite"></div></div>`, el => {
+      let choisie = false;
+      $$('.cc-carte', el).forEach(b => b.addEventListener('click', () => {
+        if (choisie) return;
+        choisie = true;
+        const c = trois[Number(b.dataset.i)];
+        if (!etat.inspirations[c.id]) noterDecouverte('sticker', `carte:${c.id}`);
+        etat.inspirations[c.id] = (etat.inspirations[c.id] || 0) + 1;
+        etat.carteDuJour = { date: aujourdhui(), id: c.id };
+        if (quoi === 'mois') { etat.rituels.mois = aujourdhui().slice(0, 7); etat.rituels.carteMois = c.id; } else etat.rituels.dimanche = aujourdhui();
+        sauver();
+        suivre(quoi === 'mois' ? 'carte_du_mois' : 'carte_dimanche');
+        vibrer(20);
+        $$('.cc-carte', el).forEach(x => { x.classList.add(x === b ? 'choisie' : 'partie'); if (x !== b) { x.disabled = true; x.setAttribute('aria-hidden', 'true'); } });
+        b.innerHTML = oracleHTML(c); b.setAttribute('aria-label', c.nom);
+        $('#cc-consigne', el).textContent = '';
+        $('#cc-suite', el).innerHTML = `<p class="inspi-question sombre">${c.question}</p>
+          <div class="actions"><button class="bouton terracotta plein" id="cc-ecrire" type="button">Y répondre dans ma page</button><button class="lien" id="cc-garder" type="button">La garder en tête</button></div>`;
+        $('#cc-ecrire', el).addEventListener('click', () => { fermerFeuille(); ecrireAvecCarte(c.id); });
+        $('#cc-garder', el).addEventListener('click', fermerFeuille);
+      }));
+    }, { fermeture: () => { if (ecranCourant === 'accueil') setTimeout(() => { if (ecranCourant === 'accueil') rendreAccueil(); }, 0); } });
+  }
 
   /* ---------- OFFRIR UN DOUBLON ---------- */
   // Le cadeau voyage dans le lien (pas de serveur dans ce prototype).
@@ -2444,14 +3145,15 @@
         sauver();
         fermerFeuille();
         toast(`${x.nom} rejoint ta collection`);
-        annoncerCollections(verifierCollections());
+        annoncerProgres();
         if (ecranCourant === 'collection') rendreCollection();
       }));
   }
 
   /* ---------- LETTRES AU FUTUR ---------- */
   // On écrit à soi-même ; la lettre arrive dans un mois, six mois ou un an, comme une enveloppe.
-  const DELAIS = [['1', 'Dans un mois'], ['6', 'Dans six mois'], ['12', 'Dans un an']];
+  const DELAIS = [['j7', 'Une semaine'], ['1', 'Un mois'], ['6', 'Six mois'], ['12', 'Un an']];
+  const dansDelai = v => (v === 'j7' ? jourDecale(0, -7) : dansMois(Number(v)));
   const dansMois = n => { const d = new Date(); return isoDe(new Date(d.getFullYear(), d.getMonth() + n, d.getDate())); };
   const dateComplete = iso => dateDe(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
   const lettresArrivees = () => etat.lettres.filter(l => !l.ouverte && l.arrive <= aujourdhui());
@@ -2460,17 +3162,20 @@
     const mois = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
     if (mois >= 12) return mois >= 24 ? `il y a ${Math.floor(mois / 12)} ans` : 'il y a un an';
     if (mois >= 2) return `il y a ${mois} mois`;
-    if (mois === 1) return 'il y a un mois';
-    return 'il y a quelques jours';
+    const jours = ageDe(iso);
+    if (jours >= 28) return 'il y a un mois';
+    if (jours >= 14) return 'il y a quelques semaines';
+    if (jours >= 7) return 'il y a une semaine';
+    return jours === 0 ? 'aujourd’hui' : jours === 1 ? 'hier' : 'il y a quelques jours';
   }
 
   function ecrireLettre() {
-    let delai = '6';
+    let delai = etat.lettres.length ? '1' : 'j7'; // la première arrive vite, pour goûter au plaisir de la recevoir
     ouvrirFeuille(`<h3>Une lettre pour plus tard</h3>
       <p class="discret">Écris à la personne que tu seras. Personne d'autre ne la lira.</p>
       <textarea class="lettre-champ" id="lt-texte" maxlength="2000" placeholder="Chère moi du futur,"></textarea>
-      <div class="titre-groupe">Elle arrivera</div>
-      <div class="choix-ligne" role="radiogroup" aria-label="Quand arrivera la lettre">${DELAIS.map(([v, n]) => `<button type="button" role="radio" aria-checked="${v === delai}" class="${v === delai ? 'actif' : ''}" data-d="${v}">${n}</button>`).join('')}</div>
+      <div class="titre-groupe">Elle arrivera dans</div>
+      <div class="choix-ligne quatre" role="radiogroup" aria-label="Quand arrivera la lettre">${DELAIS.map(([v, n]) => `<button type="button" role="radio" aria-checked="${v === delai}" class="${v === delai ? 'actif' : ''}" data-d="${v}">${n}</button>`).join('')}</div>
       <button class="bouton terracotta plein" id="lt-sceller" type="button" style="margin-top:16px" disabled>Sceller ma lettre</button>`, el => {
       const champ = $('#lt-texte', el), go = $('#lt-sceller', el);
       champ.addEventListener('input', () => { go.disabled = champ.value.trim().length < 3; });
@@ -2479,17 +3184,17 @@
         $$('[data-d]', el).forEach(x => { x.classList.toggle('actif', x === b); x.setAttribute('aria-checked', String(x === b)); });
       }));
       go.addEventListener('click', () => {
-        const lettre = { id: Date.now().toString(36), ecrite: aujourdhui(), arrive: dansMois(Number(delai)), texte: champ.value.trim(), ouverte: false };
+        const lettre = { id: Date.now().toString(36), ecrite: aujourdhui(), arrive: dansDelai(delai), texte: champ.value.trim(), ouverte: false };
         etat.lettres.push(lettre);
         sauver();
-        suivre('lettre_ecrite', { delai: `${delai} mois` });
+        suivre('lettre_ecrite');
         $('#feuille-contenu').innerHTML = `<div class="detail lettre-scellee">
             <div class="scene-mini">${dessinEnveloppe()}</div>
             <h3>Ta lettre est scellée</h3>
             <p class="discret">Elle t'attendra ici le ${dateComplete(lettre.arrive)}.</p>
             <div class="actions"><button class="bouton plein" id="lt-ok" type="button">Parfait</button></div></div>`;
         vibrer(20);
-        $('#lt-ok').addEventListener('click', () => { fermerFeuille(); if (ecranCourant === 'accueil') rendreAccueil(); if (ecranCourant === 'plus') rendrePlus(); });
+        $('#lt-ok').addEventListener('click', () => { fermerFeuille(); rafraichirEcran(); });
       });
     });
   }
@@ -2526,6 +3231,7 @@
         l.ouverte = aujourdhui();
         sauver();
         suivre('lettre_ouverte');
+        noterNiveau('attachement');
         $('#moment-scene').innerHTML = `<article class="lettre-papier">
             <p class="lp-date">Le ${dateComplete(l.ecrite)}</p>
             <div class="lp-texte">${echappe(l.texte)}</div>
@@ -2636,6 +3342,7 @@
       if (edition) occupes.add('page|' + edition.page.date);
       const finiAvant = etat.profil.onboardingFini;
       const r = window.YoriSauvegarde.appliquerAuJournal(etat, changements, { ...options, occupes });
+      completerEtat();
       sauverIci();
       if (!finiAvant && etat.profil.onboardingFini && ecranCourant === 'onboarding') aller('accueil');
       else if (ecranCourant !== 'editeur') rafraichirEcran();
@@ -2758,6 +3465,7 @@
     const pagesAvant = etat.pages.length;
     try {
       const o = await sauvegarde.ouvrir({ humeurs: !!humeurs });
+      if (o.dejaUnCompte && mesure) mesure.dejaConnue(); else suivre('sauvegarde');
       // Elle avait déjà choisi de sauvegarder ses humeurs : elles reviennent avec ses pages.
       if (o.humeurs && !etat.profil.consentHumeur) { etat.profil.consentHumeur = true; sauverIci(); }
       const b = await lancerSauvegarde();
@@ -2898,8 +3606,8 @@
     if (etat.profil.copiesAVoir) { etat.profil.copiesAVoir = false; sauverIci(); }
     const liste = [...(etat.copies || [])].reverse();
     const extrait = x => {
-      const t = String((x.contenu && x.contenu.texte) || '').trim();
-      const n = ((x.contenu && x.contenu.stickers) || []).length;
+      const c = { texte: '', stickers: [], ...(x.contenu || {}) };
+      const t = texteDe(c), n = decosDe(c).length;
       return t ? (t.length > 140 ? t.slice(0, 140) + '…' : t) : n ? `${n} décoration${n > 1 ? 's' : ''}, sans texte` : 'Page sans texte';
     };
     ouvrirFeuille(`<h3>Versions mises de côté</h3>
@@ -2985,13 +3693,13 @@
         <h1 class="titre">${etat.profil.pseudo ? echappe(etat.profil.pseudo) : 'Moi'}</h1>
       </header>
       <div class="carte moi-chiffres">
-        <div><b>${etat.pages.length}</b><span>page${etat.pages.length > 1 ? 's' : ''}</span></div>
+        <div><b>${etat.pages.filter(remplie).length}</b><span>page${etat.pages.filter(remplie).length > 1 ? 's' : ''}</span></div>
         <div><b>${nbTresors}</b><span>trésors</span></div>
         <div><b>${etat.petales}</b><span>pétales</span></div>
       </div>
       ${carteSauvegarde()}
       <button class="carte carte-recap" id="moi-recap" type="button">
-        <div><p class="surtitre">Ce mois-ci</p><h2 class="titre-2">Voir mon récap</h2></div>
+        <div><p class="surtitre">Mois par mois</p><h2 class="titre-2">Voir mes récaps</h2></div>
         <span class="fleche">${FLECHE}</span>
       </button>
       <div class="carte lettres-carte">
@@ -3000,7 +3708,7 @@
         ${etat.lettres.length ? `<ul class="lc-liste">${[...etat.lettres].reverse().map(l => `<li>${l.ouverte
             ? `<button type="button" class="lc-lettre" data-l="${l.id}"><b>Écrite le ${dateComplete(l.ecrite)}</b><span>Ouverte · la relire</span></button>`
             : `<div class="lc-lettre en-route"><b>Écrite le ${dateComplete(l.ecrite)}</b><span>${l.arrive <= aujourdhui() ? 'Arrivée : elle t’attend sur l’accueil' : `En route · arrive le ${dateComplete(l.arrive)}`}</span></div>`}</li>`).join('')}</ul>`
-          : '<p class="discret">Une lettre scellée, qui arrive dans un mois, six mois ou un an.</p>'}
+          : '<p class="discret">Une lettre scellée, qui arrive dans une semaine, un mois, six mois ou un an.</p>'}
       </div>
       <div class="carte reglages-carte" style="margin-top:0">
         <h2 class="titre-2">Réglages</h2>
@@ -3010,20 +3718,22 @@
             ${[['', 'Auto'], ['clair', 'Clair'], ['nuit', 'Nuit']].map(([v, n]) => `<button type="button" role="radio" aria-checked="${(themeChoisi || '') === v}" class="${(themeChoisi || '') === v ? 'actif' : ''}" data-theme-choix="${v}">${n}</button>`).join('')}
           </div>
         </div>
-        <div class="reglage">
-          <span>Rappel du soir</span>
-          <div class="choix-ligne" role="radiogroup" aria-label="Rappel du soir">
-            ${[['', 'Aucun'], ['20:00', '20 h'], ['21:00', '21 h'], ['22:00', '22 h']].map(([v, n]) => `<button type="button" role="radio" aria-checked="${(etat.profil.rappel || '') === v}" class="${(etat.profil.rappel || '') === v ? 'actif' : ''}" data-rappel="${v}">${n}</button>`).join('')}
-          </div>
-        </div>
         <label class="reglage interrupteur">
-          <span>Cartes d'inspiration<small>De temps en temps dans ton enveloppe : une image et une question pour ta page. Aucune prédiction.</small></span>
+          <span>Cartes d'inspiration<small>Dans ton enveloppe de temps en temps, et le dimanche : une image et une question pour ta page. Aucune prédiction.</small></span>
           <input type="checkbox" id="reglage-cartes" ${etat.profil.sansCartes ? '' : 'checked'}>
+        </label>
+        <label class="reglage interrupteur">
+          <span>Souvenirs sur l'accueil<small>Une ancienne page qui revient de temps en temps. Tu peux aussi en écarter une seule, en l'ouvrant.</small></span>
+          <input type="checkbox" id="reglage-souvenirs" ${etat.profil.sansSouvenirs ? '' : 'checked'}>
         </label>
         <label class="reglage interrupteur">
           <span>Garder mes humeurs<small>Elles colorent ton calendrier et restent sur ce téléphone. Désactiver efface celles déjà enregistrées.</small></span>
           <input type="checkbox" id="reglage-humeur" ${etat.profil.consentHumeur ? 'checked' : ''}>
         </label>
+        ${mesure ? `<label class="reglage interrupteur">
+          <span>Aider à améliorer Yori<small>Des compteurs anonymes : combien de personnes reviennent, jamais qui, ni ce que tu écris.</small></span>
+          <input type="checkbox" id="reglage-mesure" ${mesure.refusee ? '' : 'checked'}>
+        </label>` : ''}
       </div>
       <div class="carte bientot">
         <div class="logo">${sceau(34)}<span>Yori<b>+</b></span><em>Bientôt</em></div>
@@ -3042,6 +3752,7 @@
       </div>
       <div class="reglages">
         ${(etat.copies || []).length ? `<button class="lien" id="voir-copies" type="button">Versions mises de côté (${etat.copies.length})</button>` : ''}
+        ${surEcranAccueil() ? '' : '<button class="lien" id="moi-installer" type="button">Mettre Yori sur mon écran d’accueil</button>'}
         <button class="lien" id="telecharger-donnees" type="button">Télécharger mes données</button>
         <a class="lien" href="${CONFIDENTIALITE}" target="_blank" rel="noopener">Confidentialité</a>
         <button class="lien" id="voir-chances" type="button">Voir les chances de l'enveloppe</button>
@@ -3050,8 +3761,7 @@
         <button class="lien" id="test-lettres" type="button">Test : faire arriver mes lettres</button>
         <button class="lien" id="revoir-accueil" type="button">Test : revoir l'accueil</button>` : ''}
       </div>`;
-    const d = new Date();
-    $('#moi-recap', z).addEventListener('click', () => feuilleRecap(d.getFullYear(), d.getMonth()));
+    $('#moi-recap', z).addEventListener('click', choisirRecap);
     $('#moi-lettre', z).addEventListener('click', ecrireLettre);
     $$('[data-l]', z).forEach(b => b.addEventListener('click', () => relireLettre(etat.lettres.find(l => l.id === b.dataset.l))));
     const surClic = (cible, f) => { const b = $(cible, z); if (b) b.addEventListener('click', f); };
@@ -3087,7 +3797,9 @@
       try { if (themeChoisi) localStorage.setItem('yori.theme', themeChoisi); else localStorage.removeItem('yori.theme'); } catch { /* rien */ }
       appliquerTheme(); rendrePlus();
     }));
-    $$('[data-rappel]', z).forEach(b => b.addEventListener('click', () => { etat.profil.rappel = b.dataset.rappel || null; sauver(); rendrePlus(); }));
+    surClic('#moi-installer', feuilleInstaller);
+    $('#reglage-souvenirs', z).addEventListener('change', e => { etat.profil.sansSouvenirs = !e.target.checked; sauver(); });
+    if ($('#reglage-mesure', z)) $('#reglage-mesure', z).addEventListener('change', e => { mesure.refuser(!e.target.checked); toast(e.target.checked ? 'Merci !' : 'C’est noté, plus rien ne sera compté'); });
     $('#reglage-cartes', z).addEventListener('change', e => { etat.profil.sansCartes = !e.target.checked; sauver(); });
     $('#reglage-humeur', z).addEventListener('change', e => {
       definirConsentHumeur(e.target.checked);
@@ -3109,7 +3821,7 @@
         : 'Effacer ton journal de ce téléphone ? Tes pages, ta collection et tes photos seront perdues pour de bon.')) return;
       // Avec une sauvegarde : on se déconnecte d'abord, pour que l'effacement ne parte pas sur le serveur.
       if (connectee) await sauvegarde.fermer();
-      etat = etatInitial(); sauver();
+      etat = etatInitial(); sauver(); moisVu = 0;
       try { const db = await basePhotos; db.transaction('photos', 'readwrite').objectStore('photos').clear(); photosURL.clear(); } catch { /* rien */ }
       onboarding.demarrer();
     });
@@ -3203,12 +3915,12 @@
     }
 
     function ecrire(tirage) {
-      const dejaCommencee = etat.pages.some(p => p.date === aujourdhui() && (p.texte.trim() || p.stickers.length));
+      const dejaCommencee = etat.pages.some(p => p.date === aujourdhui() && remplie(p));
       const stickers = tirage && !dejaCommencee ? tirage.filter(t => t.type === 'sticker').map(t => t.id) : [];
       const fondTire = tirage ? [...tirage].reverse().find(t => t.type === 'fond') : null;
       etat.profil.etape = 'page';
       sauver();
-      ouvrirEditeur(aujourdhui(), stickers, { onboarding: true, fond: fondTire && fondTire.id });
+      ouvrirEditeur(aujourdhui(), stickers, { onboarding: true, auto: true, fond: fondTire && fondTire.id });
     }
 
     const etapes = {
@@ -3219,6 +3931,7 @@
             <button class="ob-enveloppe" id="ob-enveloppe" type="button" aria-label="Ouvrir ma première enveloppe">${dessinEnveloppe()}</button>
             <h1 class="ob-titre">Ta première enveloppe t'attend</h1>
             <p class="ob-texte">Chaque jour, trois cartes à découvrir pour décorer une page rien qu'à toi.</p>
+            ${DANS_APP ? `<button class="ob-navigateur" id="ob-navigateur" type="button"><b>Tu es dans ${DANS_APP}</b><span>Pour garder ton journal, ouvre Yori dans ${IOS ? 'Safari' : 'ton navigateur'}.</span></button>` : ''}
           </div>
           <div class="ob-bas">
             <button class="bouton terracotta plein" id="ob-go" type="button">Ouvrir ma première enveloppe</button>
@@ -3227,6 +3940,7 @@
           </div>`,
         z => {
           if ($('#ob-retrouver', z)) $('#ob-retrouver', z).addEventListener('click', () => feuilleSauvegarde({ retrouver: true }));
+          if ($('#ob-navigateur', z)) $('#ob-navigateur', z).addEventListener('click', feuilleAutreNavigateur);
           const go = () => (etat.profil.annee ? ouvrir() : etapes.age());
           $('#ob-go', z).addEventListener('click', go);
           $('#ob-enveloppe', z).addEventListener('click', go);
@@ -3270,7 +3984,7 @@
         z => { const b = $('#ob-test-reset', z); if (b) b.addEventListener('click', () => { etat = etatInitial(); sauver(); onboarding.demarrer(); }); });
       },
 
-      // Après la première page : le prénom, et c'est tout.
+      // Après la première page : le prénom.
       pseudo() {
         afficher('pseudo', `
           <div class="ob-haut">
@@ -3286,10 +4000,29 @@
           </div>`,
         z => {
           const champ = $('#ob-pseudo', z);
-          const suite = () => { etat.profil.pseudo = champ.value.trim(); sauver(); terminer(); };
+          const suite = () => { etat.profil.pseudo = champ.value.trim(); sauver(); etapes.carnet(); };
           $('#ob-suite', z).addEventListener('click', suite);
           champ.addEventListener('keydown', e => { if (e.key === 'Enter') suite(); });
-          $('#ob-passer', z).addEventListener('click', () => { etat.profil.pseudo = ''; sauver(); terminer(); });
+          $('#ob-passer', z).addEventListener('click', () => { etat.profil.pseudo = ''; sauver(); etapes.carnet(); });
+        });
+      },
+
+      // Puis le carnet : un nom, une couverture. C'est le sien.
+      carnet() {
+        afficher('carnet', `
+          <div class="ob-haut">
+            <h1 class="ob-titre">Et ton journal, comment s'appelle-t-il ?</h1>
+            ${champsCarnet()}
+          </div>
+          <div class="ob-bas">
+            <button class="bouton terracotta plein" id="ob-suite" type="button">C'est le mien</button>
+            <button class="lien" id="ob-passer" type="button">Plus tard</button>
+          </div>`,
+        z => {
+          brancherCarnet(z);
+          $('#cn-nom', z).addEventListener('keydown', e => { if (e.key === 'Enter') terminer(); });
+          $('#ob-suite', z).addEventListener('click', terminer);
+          $('#ob-passer', z).addEventListener('click', terminer);
         });
       },
     };
@@ -3298,7 +4031,7 @@
       etat.profil.onboardingFini = true;
       etat.profil.etape = null;
       sauver();
-      suivre('onboarding_fini');
+      suivre('accueil_fini');
       aller('accueil');
       toast(etat.profil.pseudo ? `Bienvenue ${etat.profil.pseudo} !` : 'Bienvenue sur Yori !');
       setTimeout(montrerCadeau, 1600); // si elle est arrivée par un lien cadeau
@@ -3308,7 +4041,8 @@
       demarrer(reprendre) {
         if (etat.profil.refuse) { etapes.tropJeune(); return; }
         const e = reprendre ? etat.profil.etape : null;
-        const pageFaite = etat.pages.some(p => p.date === aujourdhui() && (p.texte.trim() || p.stickers.length));
+        const pageFaite = etat.pages.some(p => p.date === aujourdhui() && remplie(p));
+        if (e === 'carnet') { etapes.carnet(); return; }
         if (e === 'pseudo' || (e && pageFaite && etat.profil.premiereOuverte)) { etapes.pseudo(); return; }
         if (e && etat.profil.premiereOuverte) { ecrire(etat.dernierTirage); return; }
         if (e === 'age' && !etat.profil.annee) { etapes.age(); return; }
@@ -3329,6 +4063,7 @@
   function cacherAstuce() { $('#astuce').classList.remove('visible'); astuce = null; }
   function astuceEvenement(quoi) {
     if (!edition || !edition.onboarding) return;
+    if (quoi === 'texte' || quoi === 'sticker') edition.invitee = true;
     if (astuce === 'ecrire' && quoi === 'texte' && edition.page.texte.trim().length >= 3) {
       astuce = 'sticker';
       montrerAstuce(edition.page.stickers.length ? 'Fais glisser un sticker où tu veux. La poignée ronde le tourne et l’agrandit.' : 'Ajoute un sticker avec le bouton Stickers en bas.');
@@ -3346,6 +4081,10 @@
     if (ecranCourant === 'collection') rendreCollection();
     if (ecranCourant === 'editeur' && edition) monterPageEditeur();
   }).catch(() => {});
+  noterVisite();
+  // Un journal déjà bien lancé n'a pas besoin de « Mes premiers souvenirs ».
+  if (!Object.keys(etat.projet.etapes).length && etat.pages.filter(creee).length >= 3) etat.projet.ferme = true;
+  verifierPaliers(); // les collections déjà avancées ouvrent leurs pages, sans annonce
   if (etat.profil.onboardingFini) { aller('accueil'); setTimeout(montrerCadeau, 500); }
   else onboarding.demarrer(true);
   demarrerSauvegarde();

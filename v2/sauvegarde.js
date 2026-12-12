@@ -41,8 +41,8 @@
   }
   // Ce que l'on garde du profil : de quoi retrouver son journal ailleurs, rien de plus
   // (ni année de naissance, ni accord local, ni provenance).
-  const PROFIL_GARDE = ['pseudo', 'intention', 'rappel', 'rappelPropose', 'lettreProposee', 'onboardingFini', 'premiereOuverte'];
-  const ETAT_GARDE = ['stickers', 'fonds', 'petales', 'derniereEnveloppe', 'dernierTirage', 'bonus', 'collectionsFinies', 'cadeauxRecus', 'inspirations', 'carteDuJour', 'persos', 'decouvertes'];
+  const PROFIL_GARDE = ['pseudo', 'intention', 'rappel', 'rappelPropose', 'lettreProposee', 'onboardingFini', 'premiereOuverte', 'sansSouvenirs', 'sansCartes'];
+  const ETAT_GARDE = ['stickers', 'fonds', 'petales', 'derniereEnveloppe', 'dernierTirage', 'bonus', 'collectionsFinies', 'cadeauxRecus', 'inspirations', 'carteDuJour', 'persos', 'decouvertes', 'carnet', 'projet', 'ateliers', 'rituels'];
   function etatPourServeur(etat) {
     const c = {};
     ETAT_GARDE.forEach(k => { if (etat[k] !== undefined) c[k] = copie(etat[k]); });
@@ -94,6 +94,20 @@
     const bi = ici.bonus || {}, bl = la.bonus || {};
     r.bonus = (bl.semaine || '') > (bi.semaine || '') ? copie(bl) : (bl.semaine || '') === (bi.semaine || '') ? { ...bi, dispo: Math.max(bi.dispo || 0, bl.dispo || 0) } : copie(bi);
     r.carteDuJour = ((la.carteDuJour || {}).date || '') > ((ici.carteDuJour || {}).date || '') ? copie(la.carteDuJour) : copie(ici.carteDuJour || null);
+    // Le carnet : son nom et sa couverture d'ici s'il en a, sinon ceux de la sauvegarde ; les couvertures gagnées s'ajoutent.
+    if (ici.carnet || la.carnet) {
+      const ci = ici.carnet || {}, cl = la.carnet || {}, choisi = ci.nom || (ci.couv && ci.couv !== 'terracotta') ? ci : cl;
+      r.carnet = { nom: choisi.nom || '', couv: choisi.couv || 'terracotta', gagnees: union(ci.gagnees, cl.gagnees) };
+    }
+    if (ici.projet || la.projet) {
+      const pi = ici.projet || {}, pl = la.projet || {};
+      r.projet = { etapes: { ...(pl.etapes || {}), ...(pi.etapes || {}) }, recompense: !!(pi.recompense || pl.recompense), ferme: !!(pi.ferme || pl.ferme) };
+    }
+    if (ici.ateliers || la.ateliers) r.ateliers = maxParCle(ici.ateliers, la.ateliers);
+    if (ici.rituels || la.rituels) {
+      r.rituels = { ...(la.rituels || {}) };
+      Object.entries(ici.rituels || {}).forEach(([k, v]) => { if (k !== 'carteMois' && String(v) >= String(r.rituels[k] || '')) { r.rituels[k] = v; if (k === 'mois') r.rituels.carteMois = ici.rituels.carteMois; } });
+    }
     r.profil = { ...(la.profil || {}) };
     Object.entries(ici.profil || {}).forEach(([k, v]) => { if (v !== null && v !== '' && v !== false && v !== undefined) r.profil[k] = v; });
     return r;

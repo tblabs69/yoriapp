@@ -180,6 +180,26 @@ try {
   const apresMenage = await un.serveur.listerPhotos();
   noter(b.photosRetirees === 2 && !apresMenage.some(p => p.cle === 'photobbb02' || p.cle === 'photoaaa01') && apresMenage.some(p => p.cle === 'persoaaa01'), 'deux jours plus tard, les photos que plus aucune page ne montre sont retirées du serveur, et seulement elles', JSON.stringify(b) + ' ' + JSON.stringify(apresMenage.map(p => p.cle)));
 
+  titre('Blocs de texte, carnet, premiers souvenirs');
+  const bloc = { uid: 't1', id: 'texte:bloc', q: 'Une chanson', t: 'Pomme, en boucle', x: .43, y: .3, s: 1, r: -1.2, w: .66, k: 1, p: 'caveat', e: null, f: 'rose', a: 'g' };
+  un.etat.pages.push(page('2026-12-15', '', { projet: 'aime', stickers: [bloc] }));
+  un.etat.carnet = { nom: 'Le carnet de Lou', couv: 'rose', gagnees: ['coll:japan'] };
+  un.etat.projet = { etapes: { moment: '2026-12-13', aime: '2026-12-15' }, recompense: false, ferme: false };
+  un.etat.ateliers = { japan: 3 };
+  un.etat.rituels = { dimanche: '2026-12-13' };
+  deux.etat.carnet = { nom: '', couv: 'terracotta', gagnees: ['souvenirs'] };
+  deux.etat.projet = { etapes: { univers: '2026-12-14' }, recompense: false, ferme: false };
+  await un.sync(); b = await deux.sync(); await un.sync();
+  const p15 = deux.page('2026-12-15');
+  noter(!b.erreur && p15 && S.empreinte(p15.stickers) === S.empreinte([bloc]) && p15.projet === 'aime', 'une page faite seulement de blocs arrive entière', JSON.stringify(p15));
+  noter([un, deux].every(t => t.etat.carnet.nom === 'Le carnet de Lou' && t.etat.carnet.couv === 'rose' && t.etat.carnet.gagnees.length === 2), 'le nom du journal et toutes les couvertures gagnées', JSON.stringify([un.etat.carnet, deux.etat.carnet]));
+  noter([un, deux].every(t => Object.keys(t.etat.projet.etapes).length === 3 && t.etat.ateliers.japan === 3 && t.etat.rituels.dimanche === '2026-12-13'), 'les étapes faites de chaque côté se complètent', JSON.stringify([un.etat.projet, deux.etat.projet]));
+  un.page('2026-12-15').masque = true;
+  await un.sync(); await deux.sync();
+  noter(deux.page('2026-12-15').masque === true, 'un souvenir écarté l’est sur les deux téléphones');
+  b = await un.sync(); const b2 = await deux.sync();
+  noter(b.envoyes + b.recus + b2.envoyes + b2.recus === 0, 'puis tout est stable');
+
   titre('Se déconnecter puis revenir');
   const pagesAvant = deux.etat.pages.length;
   deux.meta = null; // déconnexion : le journal reste sur le téléphone, on oublie ce que l'on savait du serveur

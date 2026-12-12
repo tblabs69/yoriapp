@@ -190,3 +190,38 @@ du test, **Authentication > Sign In / Providers > Allow anonymous sign-ins**, et
 - Le projet se met en pause après une semaine sans activité.
 - **Aucune copie de secours automatique de la base.** Avant un vrai lancement, passer à l'offre
   payante (25 $ par mois) pour avoir des sauvegardes quotidiennes.
+
+# Savoir si l'on revient : mode d'emploi
+
+L'app compte les retours sans savoir qui revient. Il n'y a pas de ligne par personne, seulement des
+totaux par semaine d'arrivée (`04_mesure.sql`, `v2/mesure.js`).
+
+**Installation, une seule fois.** Dans Supabase, **SQL Editor** : colle tout le fichier
+`supabase/04_mesure.sql`, clique sur **Run**. Tant que ce n'est pas fait, l'app fonctionne normalement
+et garde ses compteurs pour plus tard.
+
+**Lire les résultats.** Dans **SQL Editor** :
+
+    select * from public.retours;                  -- qui revient, semaine d'arrivée par semaine d'arrivée
+    select * from public.creer_ou_collectionner;   -- créer fait-il plus revenir que collectionner ?
+    select * from public.ce_qui_est_essaye;        -- lettres, photos, blocs de texte, cartes…
+
+Les nombres sont **arrondis à la dizaine**, comme le recommande la CNIL : c'est normal de voir 0 ou
+rien au début. En dessous d'une centaine d'arrivées par semaine, regarde la tendance sur un mois,
+pas l'écart d'une semaine à l'autre.
+
+| Colonne de `retours` | Ce qu'elle dit |
+|---|---|
+| `arrivees` | nouvelles venues cette semaine-là, y compris celles qui ne reviennent jamais |
+| `lendemain`, `jour_7`, `jour_30` | revenues ce jour précis |
+| `semaine_2`, `mois_2`, `mois_4` | revenues au moins une fois pendant cette période |
+| `creent_en_semaine_2` | ont écrit ou décoré une page elles-mêmes en deuxième semaine : **le chiffre à suivre** |
+| `revenues_apres_absence`, `dont_creent` | de retour après 7 à 14 jours, et ont créé une page dans les 3 jours |
+
+Une page posée automatiquement à la sortie de l'enveloppe ne compte pas comme une création.
+
+**Les limites.** Quelqu'un qui efface son navigateur ou change de téléphone est compté deux fois. Sur
+iPhone, l'icône de l'écran d'accueil compte aussi comme une nouvelle arrivée. Ces chiffres sont un peu
+pessimistes, mais comparables d'une semaine à l'autre.
+
+**Vérifier que tout marche** (sans serveur) : `node outils/tester-mesure.mjs`.

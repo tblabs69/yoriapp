@@ -386,4 +386,52 @@ window.YORI_DATA = {
     { id: 'la_lettre', nom: 'La Lettre', question: 'À qui aimerais-tu dire merci ?' },
     { id: 'le_soleil', nom: 'Le Soleil', question: 'De quoi as-tu envie de te réjouir aujourd’hui ?' },
   ],
+
+  // Modèles de pages : un titre et quelques questions, posés sur la page en blocs de texte.
+  // Une question restée sans réponse disparaît quand la page est rangée.
+  modeles: [
+    { id: 'moment', nom: 'Un moment à garder', sous: 'Un concert, un fou rire, un café', questions: ['C’était où', 'Avec qui', 'Ce que je veux garder'] },
+    { id: 'aime', nom: 'Ce que j’aime en ce moment', sous: 'Une chanson, un endroit, une personne', questions: ['Une chanson', 'Un endroit', 'Une personne', 'Une petite habitude'] },
+    { id: 'univers', nom: 'Mon univers', sous: 'Une page qui te ressemble', questions: ['Trois mots pour moi', 'Ma couleur', 'Ce que je collectionne'] },
+    { id: 'ces_jours', nom: 'Ces derniers jours', sous: 'Tout raconter en une seule page', questions: ['Ce qui s’est passé', 'Une belle surprise', 'Ce que j’ai envie d’en garder'] },
+    { id: 'reve', nom: 'Mon rêve de cette nuit', sous: 'Avant qu’il ne s’efface', questions: ['Le décor', 'Qui était là', 'L’image qui me reste'] },
+    { id: 'intentions', nom: 'Mes envies du mois', sous: 'Ce que tu as envie de faire de la place pour', questions: ['J’ai envie de commencer', 'J’ai envie de continuer', 'Je peux laisser de côté'] },
+    { id: 'bilan', nom: 'Mon mois en une page', sous: 'Les petites choses à retenir', questions: ['Le meilleur moment', 'Ce que j’ai appris', 'Quelqu’un à remercier', 'Pour le mois prochain'] },
+  ],
+
+  // « Mes premiers souvenirs » : trois pages, sans date limite. Chaque étape reprend un modèle.
+  premiersSouvenirs: [
+    { id: 'moment', nom: 'Un petit moment à garder' },
+    { id: 'aime', nom: 'Ce que j’aime en ce moment' },
+    { id: 'univers', nom: 'Une page sur mon univers' },
+  ],
+
+  // Les couvertures du journal. Celles des collections se gagnent (voir « ateliers »).
+  couvertures: [
+    { id: 'terracotta', nom: 'Terre cuite', couleurs: ['#CC7550', '#A24F30', '#8E4229'] },
+    { id: 'rose', nom: 'Rose poudré', couleurs: ['#E7AFB8', '#D08E9B', '#B8707F'] },
+    { id: 'sauge', nom: 'Sauge', couleurs: ['#9DB39A', '#768F73', '#5D755B'] },
+    { id: 'nuit', nom: 'Nuit', couleurs: ['#4C5685', '#34406A', '#262F52'] },
+    { id: 'souvenirs', nom: 'Premiers souvenirs', couleurs: ['#E8C77C', '#CFA24C', '#AE8132'], motif: ['amour', 'joie', 'sakura'], gagner: 'Se gagne avec tes trois premiers souvenirs' },
+  ],
+
+  // Ce que chaque collection permet de créer : 3 stickers ouvrent une idée de page, 6 offrent un papier,
+  // 9 offrent une couverture. Les visuels sont ceux qui existent déjà.
+  paliers: [3, 6, 9],
+  ateliers: {
+    ma_journee: { page: 'Vingt-quatre heures avec moi', questions: ['Au réveil', 'Le meilleur moment', 'Avant de dormir'], papier: 'goldenhour', couleurs: ['#F0B98A', '#D98F5E', '#B86F43'] },
+    foret_feerique: { page: 'Une balade en forêt', questions: ['Le chemin', 'Ce que j’ai trouvé par terre', 'Le bruit des arbres'], papier: 'bordure_fougeres', couleurs: ['#7E9B78', '#587554', '#3F5B3F'] },
+    a_rembobiner: { page: 'Un souvenir d’enfance', questions: ['J’avais quel âge', 'Ce que j’adorais', 'La chanson qui va avec'], papier: 'bordure_fanzine', couleurs: ['#D98CA8', '#B9658A', '#8F4A70'] },
+    petits_tresors: { page: 'Ma tenue préférée', questions: ['Ce que je portais', 'Pour quelle occasion', 'Le détail que j’adore'], papier: 'bordure_ruban', couleurs: ['#EDBFC8', '#D898A8', '#BC7488'] },
+    grimoire: { page: 'Ma page de grimoire', questions: ['La recette du soir', 'Les ingrédients', 'À faire à la bougie'], papier: 'napperon_dentelle', couleurs: ['#8C6A93', '#664A70', '#4A3454'] },
+    courrier: { page: 'Une lettre que je n’enverrai pas', questions: ['Chère…', 'Ce que je n’ai jamais dit', 'Je t’embrasse'], papier: 'bordure_par_avion', couleurs: ['#8FB0CB', '#6488A8', '#476A8A'] },
+    herbier: { page: 'La fleur du moment', questions: ['Je l’ai trouvée', 'Elle me fait penser à', 'Je l’offrirais à'], papier: 'bordure_herbes_folles', couleurs: ['#B9C48F', '#93A165', '#707E47'] },
+    petites_betes: { page: 'Mon animal préféré', questions: ['Son prénom', 'Sa plus grande bêtise', 'Ce que j’aime chez lui'], papier: 'mousse_aquarelle', couleurs: ['#C79A6B', '#A3764A', '#7F5832'] },
+    fait_main: { page: 'Ce que je fabrique', questions: ['Mon projet du moment', 'Ce que j’ai utilisé', 'Je le garde ou je l’offre'], papier: 'lin_naturel', couleurs: ['#DDA48B', '#BF7F65', '#9C5F48'] },
+    coin_lecture: { page: 'Ma lecture du moment', questions: ['Le titre', 'Mon personnage préféré', 'Une phrase à retenir'], papier: 'page_de_livre', couleurs: ['#B48A6C', '#8E6649', '#6C4A33'] },
+    ciel_astres: { page: 'Un soir sous les étoiles', questions: ['C’était où', 'À qui j’ai pensé', 'Mon vœu'], papier: 'nuit_constellee', couleurs: ['#59639A', '#3B4577', '#272F58'] },
+    cafe_matcha: { page: 'Mon café préféré', questions: ['L’adresse', 'Ce que je prends toujours', 'Avec qui j’y retourne'], papier: 'matchalatte', couleurs: ['#B5C08A', '#8C9A60', '#6B7844'] },
+    japan: { page: 'Un voyage dont je rêve', questions: ['La destination', 'La première chose que je ferais', 'J’y emmènerais'], papier: 'candy', couleurs: ['#F0B4BE', '#DB8C9B', '#B9697C'] },
+    emotions: { page: 'La météo de mon cœur', questions: ['Aujourd’hui, il fait', 'Ce qui m’a touchée', 'Ce que j’ai envie d’entendre'], papier: 'rainyday', couleurs: ['#E9A58E', '#CE7F68', '#AB5F4B'] },
+  },
 };
