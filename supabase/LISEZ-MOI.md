@@ -143,6 +143,7 @@ Avant cela : compléter la page de confidentialité (qui édite Yori) et la fair
 
     node outils/tester-comptes.mjs       isolement : un compte ne peut ni lire ni modifier le journal d'un autre
     node outils/tester-sauvegarde.mjs    sauvegarde : deux téléphones, hors connexion, conflits, effacement, humeurs
+    node outils/tester-session.mjs       connexion : renouvellement automatique, session perdue, code faux
 
 Ils créent des comptes de test sans e-mail, puis les suppriment. Pour cela il faut activer, le temps
 du test, **Authentication > Sign In / Providers > Allow anonymous sign-ins**, et le désactiver après.
