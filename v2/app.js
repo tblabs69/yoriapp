@@ -2225,7 +2225,26 @@
 
   /* ---------- SUGGESTION DU MOMENT (une seule à la fois) ---------- */
   // Après la première page : être prévenue du lancement. Après quelques jours d'écriture : un rappel le soir.
-  const LISTE_ATTENTE = 'https://script.google.com/macros/s/AKfycbxsn5MGQkBpM4VRUiQWBdAQhicPxsxzJL74YOgOiACql4KqSrV3QY2UYjwhcapfVA9XcQ/exec';
+  // La liste d'attente vit sur le serveur de Yori (Supabase). La clé ci-dessous est la clé publique :
+  // elle ne permet que d'ajouter une adresse, jamais de lire la liste.
+  const SERVEUR = { url: 'https://evjrfgwwmbmaszwdsong.supabase.co', cle: 'sb_publishable_soMdgMRZLMmKKYaq452gGQ_LJMFXKsw' };
+  const MENTION_LISTE = 'lancement-v1'; // version du texte affiché sous le formulaire
+  // Le lien d'une vidéo (getyori.app/?v=souvenirs) : on le garde pour savoir quelle vidéo a donné envie.
+  const videoValide = v => /^[a-z0-9_-]{1,40}$/.test(v || '');
+  (() => {
+    let v = '';
+    try { v = (new URLSearchParams(location.search).get('v') || '').toLowerCase(); } catch { /* rien */ }
+    if (!videoValide(v)) { try { v = localStorage.getItem('yori_v') || ''; } catch { v = ''; } }
+    if (videoValide(v) && !etat.profil.video) { etat.profil.video = v; sauver(); }
+  })();
+  // Répond seulement si l'adresse est vraiment enregistrée ; sinon l'erreur remonte jusqu'au formulaire.
+  function rejoindreListe(email) {
+    return fetch(`${SERVEUR.url}/rest/v1/rpc/rejoindre_liste_attente`, {
+      method: 'POST',
+      headers: { apikey: SERVEUR.cle, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_email: email, p_origine: 'demo', p_video: etat.profil.video || null, p_consentement: MENTION_LISTE }),
+    }).then(r => { if (!r.ok) throw new Error('refus ' + r.status); });
+  }
   const joursEcrits = () => new Set(etat.pages.filter(p => p.texte.trim() || p.stickers.length).map(p => p.date)).size;
   function rendreSuggestion() {
     const z = $('#accueil-suggestion');
@@ -2242,20 +2261,27 @@
             <input class="sg-champ" id="sg-email" type="email" autocomplete="email" inputmode="email" placeholder="ton@email.com" required>
             <button class="bouton terracotta petit" type="submit">Me prévenir</button>
           </form>
-          <p class="sg-mentions">Ton e-mail sert seulement à te prévenir du lancement. Pour le retirer, écris à hello@getyori.app.</p>
+          <p class="sg-mentions">Ton e-mail sert seulement à te prévenir du lancement. Si tu viens d'une de nos vidéos, on note laquelle. Pour le retirer, écris à hello@getyori.app.</p>
           <button class="lien" id="sg-non" type="button">Non merci</button>
         </div>`;
       $('#sg-non', z).addEventListener('click', () => { p.listeAttente = 'non'; sauver(); rendreSuggestion(); });
       $('#sg-form', z).addEventListener('submit', e => {
         e.preventDefault();
         const champ = $('#sg-email', z), email = champ.value.trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { champ.focus(); toast('Vérifie ton adresse e-mail'); return; }
-        fetch(LISTE_ATTENTE, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, timestamp: new Date().toISOString(), source: 'demo_premiere_page' }) }).catch(() => {});
-        try { localStorage.setItem('yori_subscribed', 'true'); } catch { /* rien */ }
-        p.listeAttente = 'oui'; sauver();
-        suivre('liste_attente', { source: 'demo' });
-        z.innerHTML = `<div class="carte suggestion merci"><h2 class="titre-2">Merci, c'est noté !</h2><p class="discret">On t'écrit le jour du lancement. D'ici là, ton journal t'attend ici.</p></div>`;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) { champ.focus(); toast('Vérifie ton adresse e-mail'); return; }
+        const btn = $('#sg-form button', z), texte = btn.textContent;
+        if (btn.disabled) return;
+        btn.disabled = true; btn.textContent = 'Un instant…';
+        // « C'est noté » ne s'affiche qu'une fois l'adresse vraiment enregistrée.
+        rejoindreListe(email).then(() => {
+          try { localStorage.setItem('yori_subscribed', 'true'); } catch { /* rien */ }
+          p.listeAttente = 'oui'; sauver();
+          suivre('liste_attente', { source: 'demo' });
+          z.innerHTML = `<div class="carte suggestion merci"><h2 class="titre-2">Merci, c'est noté !</h2><p class="discret">On t'écrit le jour du lancement. D'ici là, ton journal t'attend ici.</p></div>`;
+        }).catch(() => {
+          btn.disabled = false; btn.textContent = texte;
+          toast(navigator.onLine === false ? 'Pas de connexion pour l’instant. Réessaie un peu plus tard.' : 'Ça n’a pas marché cette fois. Réessaie dans un instant.');
+        });
       });
       return;
     }
