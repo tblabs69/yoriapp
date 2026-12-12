@@ -967,6 +967,7 @@ button.jour { border: 0; padding: 0; font: inherit; font-size: 11px; font-weight
 .oracle { position: relative; width: 100%; aspect-ratio: 5 / 8; container-type: inline-size; }
 .oracle img { display: block; width: 100%; height: 100%; }
 .oracle span { position: absolute; left: 0; right: 0; top: 88.2%; translate: 0 -50%; text-align: center; color: #F3DDA6; font-family: var(--titre); font-variation-settings: 'SOFT' 100; font-weight: 700; font-size: 8.3cqw; line-height: 1; white-space: nowrap; }
+.oracle span.long { font-size: 6.6cqw; }
 .page .p-carte { width: calc(var(--pw) * .3); }
 .page .p-carte .oracle { filter: drop-shadow(0 calc(var(--pw) * .008) calc(var(--pw) * .014) rgba(40, 25, 15, .3)); }
 .page .p-carte img { filter: none; }
@@ -1022,3 +1023,12 @@ button.jour { border: 0; padding: 0; font: inherit; font-size: 11px; font-weight
 .dc-nom:focus { outline: none; border-color: var(--terracotta); }
 .dc-actions { display: flex; gap: 8px; }
 .dc-actions .terracotta { flex: 1; }
+
+/* Fonds à bordure : la date et le texte restent à l'intérieur du décor */
+.page.marge .p-date { left: 12.5%; right: 12.5%; top: 8%; }
+.page.marge .p-texte { left: 12.5%; right: 12.5%; top: 16.5%; bottom: 12.5%; }
+
+/* Les images en hauteur tiennent entières dans leur case */
+.case > img { position: absolute; inset: 10%; }
+.grille-collection.fonds .case > img { inset: 0; }
+.grille-choix:not(.fonds):not(.washis):not(.cartes) button > img { position: absolute; inset: 9%; }

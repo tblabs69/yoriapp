@@ -207,7 +207,7 @@
   function rendrePage(page, pw, { editable = false } = {}) {
     const f = fond(page.fond) || D.fonds[0];
     const el = document.createElement('div');
-    el.className = 'page' + (f.sombre ? ' sombre' : '');
+    el.className = 'page' + (f.sombre ? ' sombre' : '') + (f.marge ? ' marge' : ''); // marge : le texte évite la bordure du fond
     el.style.setProperty('--pw', pw + 'px');
     el.style.backgroundImage = `url(${imgFond(f.id)})`;
     stylePage(el, page);
@@ -227,7 +227,7 @@
   const estWashi = id => id.startsWith('washi:');
   const visuelWashi = id => `<div class="washi w-${id.replace('washi:', '')}"></div>`;
 
-  const oracleHTML = c => `<div class="oracle"><img src="${imgInspiration(c.id)}" alt=""><span>${c.nom}</span></div>`;
+  const oracleHTML = c => `<div class="oracle"><img src="${imgInspiration(c.id)}" alt=""><span${c.nom.length > 13 ? ' class="long"' : ''}>${c.nom}</span></div>`;
   const nomDe = id => {
     if (estWashi(id)) return (D.washis.find(w => 'washi:' + w.id === id) || {}).nom;
     if (estPhoto(id)) return 'Photo';
@@ -1683,18 +1683,19 @@
     ctx.fillStyle = couleur;
     ctx.textBaseline = 'top';
     ctx.font = `600 ${W * 0.085 * pol.taille}px ${pol.famille}`;
-    ctx.fillText(dateLongue(page.date), W * 0.07, H * 0.045);
+    const gauche = W * (f.marge ? 0.125 : 0.07), haut = f.marge ? 0.035 : 0; // mêmes marges que .page.marge
+    ctx.fillText(dateLongue(page.date), gauche, H * (0.045 + haut));
 
     const ecrire = cx => {
       const taille = W * 0.068 * pol.taille * (page.taille || 1) * (page.fit || 1);
       cx.fillStyle = couleur;
       cx.textBaseline = 'top';
       cx.font = `500 ${taille}px ${pol.famille}`;
-      const hl = taille * 1.3, bas = H * 0.89;
-      let y = H * 0.13;
-      for (const l of lignesTexte(cx, page.texte, W * 0.86)) {
+      const hl = taille * 1.3, bas = H * (f.marge ? 0.875 : 0.89);
+      let y = H * (0.13 + haut);
+      for (const l of lignesTexte(cx, page.texte, W - gauche * 2)) {
         if (y + hl > bas + 2) break;
-        cx.fillText(l, W * 0.07, y + (hl - taille) / 2);
+        cx.fillText(l, gauche, y + (hl - taille) / 2);
         y += hl;
       }
     };
@@ -1774,7 +1775,7 @@
           ctx.drawImage(im, -w / 2, -h / 2, w, h);
           ctx.shadowColor = 'transparent';
           ctx.fillStyle = '#F3DDA6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.font = `700 ${w * 0.083}px 'Fraunces', serif`;
+          ctx.font = `700 ${w * (c.nom.length > 13 ? 0.066 : 0.083)}px 'Fraunces', serif`;
           ctx.fillText(c.nom, 0, -h / 2 + h * 0.882);
           ctx.textAlign = 'left';
         }

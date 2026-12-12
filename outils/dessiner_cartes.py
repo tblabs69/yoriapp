@@ -6,6 +6,7 @@
 """
 import math
 import random
+import zlib
 from pathlib import Path
 
 SORTIE = Path(__file__).parent.parent / "v2" / "assets" / "cartes"
@@ -46,7 +47,7 @@ def etoile(x, y, r, f=OR, n=4, creux=0.2, rot=-90, o=1):
 
 
 def lueur(x, y, r, c=OR, o=0.6):
-    i = f"l{abs(hash((x, y, r, c))) % 10**7}"
+    i = f"l{zlib.crc32(repr((x, y, r, c)).encode())}"
     return (f'<radialGradient id="{i}"><stop offset="0" stop-color="{c}" stop-opacity="{o}"/><stop offset=".45" stop-color="{c}" stop-opacity="{o * .32:.2f}"/>'
             f'<stop offset="1" stop-color="{c}" stop-opacity="0"/></radialGradient><circle cx="{p(x)}" cy="{p(y)}" r="{p(r)}" fill="url(#{i})"/>')
 
@@ -213,7 +214,9 @@ def la_maree():
             s += rond(cx, y + 56, 60, c, OR, 2.6) + rond(cx, y + 56, 43, "none", CREME, 1.8, .75) + rond(cx, y + 56, 27, "none", OR, 1.8, .85) + rond(cx, y + 56, 11, CREME, o=.8)
     for x, y in ((170, 440), (236, 426), (366, 428), (438, 444)):
         s += rond(x, y, 4, CREME, o=.8)
-    return s + plein("M284 430H316L308 462H292Z", "#F7E3B4", .55) + trait("M262 446H338M276 460H324", "#F7E3B4", 3, o=.7)
+    for i, l in enumerate((58, 38, 46, 24, 30)):  # le reflet de la lune, en traits qui rétrécissent
+        s += trait(f"M{300 - l / 2} {474 + i * 17}h{l}", "#F7E3B4", 4, o=round(.95 - i * .13, 2))
+    return s
 
 
 def le_miroir():

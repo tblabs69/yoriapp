@@ -9,6 +9,10 @@ window.YORI_DATA = {
 
   collections: [
     { id: 'ma_journee', nom: 'Ma journée', sousTitre: 'De quoi raconter ta journée' },
+    { id: 'foret_feerique', nom: 'Forêt féerique', sousTitre: 'Ce qui brille quand la nuit tombe' },
+    { id: 'a_rembobiner', nom: 'À rembobiner', sousTitre: 'Les objets qu’on gardait dans un tiroir' },
+    { id: 'petits_tresors', nom: 'Rubans & petits trésors', sousTitre: 'Les jolis riens de la coiffeuse' },
+    { id: 'grimoire', nom: 'Grimoire & bougies', sousTitre: 'Pour les soirs un peu magiques' },
     { id: 'courrier', nom: 'Courrier & petits papiers', sousTitre: 'Lettres, tickets et petits souvenirs' },
     { id: 'herbier', nom: 'Herbier', sousTitre: 'Les fleurs que l’on garde' },
     { id: 'petites_betes', nom: 'Petites bêtes des bois', sousTitre: 'Rencontres au détour d’un chemin' },
@@ -21,6 +25,62 @@ window.YORI_DATA = {
   ],
 
   stickers: [
+    // Forêt féerique
+    { id: 'amanite', nom: 'Champignon rouge', collection: 'foret_feerique', rarete: 'commun' },
+    { id: 'champignons_lumineux', nom: 'Champignons lumineux', collection: 'foret_feerique', rarete: 'commun' },
+    { id: 'gland', nom: 'Fruit du chêne', collection: 'foret_feerique', rarete: 'commun' },
+    { id: 'lanterne_de_fee', nom: 'Lanterne de fée', collection: 'foret_feerique', rarete: 'commun' },
+    { id: 'ailes_de_fee', nom: 'Ailes de fée', collection: 'foret_feerique', rarete: 'commun' },
+    { id: 'coussin_de_mousse', nom: 'Coussin de mousse', collection: 'foret_feerique', rarete: 'commun' },
+    { id: 'bocal_a_lucioles', nom: 'Bocal à lucioles', collection: 'foret_feerique', rarete: 'commun' },
+    { id: 'papillon_de_lune', nom: 'Papillon de lune', collection: 'foret_feerique', rarete: 'commun' },
+    { id: 'porte_de_fee', nom: 'Porte de fée', collection: 'foret_feerique', rarete: 'rare' },
+    { id: 'couronne_des_bois', nom: 'Couronne des bois', collection: 'foret_feerique', rarete: 'rare' },
+    { id: 'grenouille_reveuse', nom: 'Grenouille rêveuse', collection: 'foret_feerique', rarete: 'rare' },
+    { id: 'maison_champignon', nom: 'La maison champignon', collection: 'foret_feerique', rarete: 'legendaire' },
+
+    // À rembobiner
+    { id: 'cassette_audio', nom: 'Cassette', collection: 'a_rembobiner', rarete: 'commun' },
+    { id: 'disque_cd', nom: 'CD gravé', collection: 'a_rembobiner', rarete: 'commun' },
+    { id: 'telephone_a_clapet', nom: 'Téléphone à clapet', collection: 'a_rembobiner', rarete: 'commun' },
+    { id: 'appareil_jetable', nom: 'Appareil jetable', collection: 'a_rembobiner', rarete: 'commun' },
+    { id: 'vinyle', nom: 'Vinyle', collection: 'a_rembobiner', rarete: 'commun' },
+    { id: 'baladeur', nom: 'Baladeur', collection: 'a_rembobiner', rarete: 'commun' },
+    { id: 'scoubidou', nom: 'Scoubidou', collection: 'a_rembobiner', rarete: 'commun' },
+    { id: 'barrettes_papillon', nom: 'Barrettes papillon', collection: 'a_rembobiner', rarete: 'commun' },
+    { id: 'camescope', nom: 'Caméscope', collection: 'a_rembobiner', rarete: 'rare' },
+    { id: 'journal_a_cadenas', nom: 'Journal à cadenas', collection: 'a_rembobiner', rarete: 'rare' },
+    { id: 'patins_a_roulettes', nom: 'Patins à roulettes', collection: 'a_rembobiner', rarete: 'rare' },
+    { id: 'chambre_d_ado', nom: 'Ma chambre d’ado', collection: 'a_rembobiner', rarete: 'legendaire' },
+
+    // Rubans & petits trésors
+    { id: 'noeud_de_satin', nom: 'Nœud de satin', collection: 'petits_tresors', rarete: 'commun' },
+    { id: 'rang_de_perles', nom: 'Rang de perles', collection: 'petits_tresors', rarete: 'commun' },
+    { id: 'gants_de_dentelle', nom: 'Gants de dentelle', collection: 'petits_tresors', rarete: 'commun' },
+    { id: 'eventail', nom: 'Éventail', collection: 'petits_tresors', rarete: 'commun' },
+    { id: 'flacon_de_parfum', nom: 'Flacon de parfum', collection: 'petits_tresors', rarete: 'commun' },
+    { id: 'poudrier', nom: 'Poudrier', collection: 'petits_tresors', rarete: 'commun' },
+    { id: 'ballerines', nom: 'Ballerines', collection: 'petits_tresors', rarete: 'commun' },
+    { id: 'petit_miroir', nom: 'Petit miroir', collection: 'petits_tresors', rarete: 'commun' },
+    { id: 'medaillon', nom: 'Médaillon', collection: 'petits_tresors', rarete: 'rare' },
+    { id: 'coffret_a_bijoux', nom: 'Coffret à bijoux', collection: 'petits_tresors', rarete: 'rare' },
+    { id: 'cygne_vide_poche', nom: 'Cygne', collection: 'petits_tresors', rarete: 'rare' },
+    { id: 'ma_coiffeuse', nom: 'Ma coiffeuse', collection: 'petits_tresors', rarete: 'legendaire' },
+
+    // Grimoire & bougies
+    { id: 'vieux_grimoire', nom: 'Vieux grimoire', collection: 'grimoire', rarete: 'commun' },
+    { id: 'bougies_fondues', nom: 'Bougies fondues', collection: 'grimoire', rarete: 'commun' },
+    { id: 'fiole_de_petales', nom: 'Fiole de pétales', collection: 'grimoire', rarete: 'commun' },
+    { id: 'chat_noir', nom: 'Chat noir', collection: 'grimoire', rarete: 'commun' },
+    { id: 'bouquet_de_sauge', nom: 'Bouquet de sauge', collection: 'grimoire', rarete: 'commun' },
+    { id: 'cle_ancienne', nom: 'Clé ancienne', collection: 'grimoire', rarete: 'commun' },
+    { id: 'chaudron_fleuri', nom: 'Chaudron fleuri', collection: 'grimoire', rarete: 'commun' },
+    { id: 'balai_de_brindilles', nom: 'Balai de brindilles', collection: 'grimoire', rarete: 'commun' },
+    { id: 'jeu_d_oracle', nom: 'Jeu d’oracle', collection: 'grimoire', rarete: 'rare' },
+    { id: 'boule_etoilee', nom: 'Boule étoilée', collection: 'grimoire', rarete: 'rare' },
+    { id: 'mobile_lunaire', nom: 'Mobile lunaire', collection: 'grimoire', rarete: 'rare' },
+    { id: 'cabinet_enchante', nom: 'Le cabinet enchanté', collection: 'grimoire', rarete: 'legendaire' },
+
     // Ma journée
     { id: 'meteo_soleil', nom: 'Grand soleil', collection: 'ma_journee', rarete: 'commun' },
     { id: 'meteo_eclaircies', nom: 'Éclaircies', collection: 'ma_journee', rarete: 'commun' },
@@ -248,6 +308,14 @@ window.YORI_DATA = {
     { id: 'mousse_de_lait', nom: 'Mousse de lait', rarete: 'commun' },
     { id: 'marbre_comptoir', nom: 'Marbre', rarete: 'commun' },
     { id: 'fenetre_matin', nom: 'Fenêtre du matin', rarete: 'legendaire' },
+    { id: 'papier_mousse', nom: 'Papier mousse', rarete: 'commun' },
+    { id: 'oree_du_bois', nom: 'À l’orée du bois', rarete: 'legendaire', marge: true },
+    { id: 'papier_fanzine', nom: 'Papier fanzine', rarete: 'commun' },
+    { id: 'bordure_fanzine', nom: 'Bordure fanzine', rarete: 'rare', marge: true },
+    { id: 'soie_moiree', nom: 'Soie moirée', rarete: 'commun' },
+    { id: 'bordure_ruban', nom: 'Bordure ruban', rarete: 'rare', marge: true },
+    { id: 'parchemin', nom: 'Parchemin', rarete: 'commun' },
+    { id: 'bordure_herbes_folles', nom: 'Herbes folles', rarete: 'rare', marge: true },
   ],
 
   // Humeur : des mots du quotidien, sans genre, sans vocabulaire de santé.
