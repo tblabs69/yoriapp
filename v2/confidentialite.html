@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tes données, en clair · Yori</title>
+  <meta name="description" content="Ce que Yori garde, où, pourquoi, et comment tout récupérer ou tout effacer.">
+  <link rel="canonical" href="https://getyori.app/app/confidentialite.html">
+  <meta name="theme-color" content="#F5EEE3">
+  <link rel="icon" href="https://getyori.app/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="polices/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="polices/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="polices.css">
+  <style>
+    /* Page autonome : mêmes couleurs que l'app et le site (papier crème, terracotta). */
+    :root {
+      --papier: #F5EEE3; --papier-2: #EDE3D3; --carte: #FFFBF4; --encre: #2F2721; --encre-2: #6E6157; --encre-3: #776A5B;
+      --terracotta: #B45B39; --ligne: rgba(47, 39, 33, .12);
+      --ombre: 0 1px 2px rgba(60, 40, 20, .06), 0 10px 30px rgba(60, 40, 20, .09);
+      --titre: 'Fraunces', Georgia, serif; --texte: 'Nunito', system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --papier: #1C1714; --papier-2: #2A231F; --carte: #28211D; --encre: #F2E9DD; --encre-2: #CDBFAF; --encre-3: #A89A8C;
+        --terracotta: #E9967A; --ligne: rgba(255, 240, 225, .14); --ombre: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .35);
+        color-scheme: dark;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--papier); color: var(--encre); font-family: var(--texte); font-size: 17px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+    h1, h2 { font-family: var(--titre); font-variation-settings: 'SOFT' 100; font-weight: 600; line-height: 1.1; letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+    h1 { font-size: clamp(36px, 6vw, 56px); }
+    h2 { margin-top: 44px; font-size: clamp(22px, 2.6vw, 28px); }
+    p { margin: 0; text-wrap: pretty; }
+    a { color: var(--terracotta); }
+    .evitement { position: absolute; left: -999px; top: 8px; background: var(--encre); color: var(--carte); padding: 10px 16px; border-radius: 999px; }
+    .evitement:focus { left: 8px; }
+    .barre { display: flex; align-items: center; justify-content: space-between; gap: 20px; max-width: 800px; margin: 0 auto; padding: 14px 20px; }
+    .marque { text-decoration: none; color: var(--encre); font: 700 28px var(--titre); font-variation-settings: 'SOFT' 100; }
+    .bouton { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; text-decoration: none; color: var(--encre); font-weight: 800; font-size: 14.5px; box-shadow: inset 0 0 0 1.5px var(--ligne); }
+    .texte { max-width: 760px; margin: 0 auto; padding: 36px 20px 72px; }
+    .surtitre { font-size: 13.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--terracotta); margin-bottom: 10px; }
+    .chapo { margin-top: 18px; font-size: clamp(17px, 1.9vw, 20px); color: var(--encre-2); }
+    .texte p, .texte li { color: var(--encre-2); margin-top: 12px; }
+    .texte ul { margin: 6px 0 0; padding-left: 22px; }
+    .texte li { margin-top: 8px; }
+    .texte b { color: var(--encre); }
+    .texte .encart { margin-top: 20px; padding: 18px 22px; border-radius: 20px; background: var(--carte); box-shadow: var(--ombre); }
+    .texte .encart p { margin-top: 0; }
+    .texte .date { margin-top: 40px; font-size: 14px; color: var(--encre-3); }
+    .pied { padding: 26px 20px 40px; background: var(--papier-2); font-size: 14.5px; color: var(--encre-2); text-align: center; }
+    .pied a { color: inherit; }
+  </style>
+</head>
+<body>
+  <a class="evitement" href="#contenu">Aller au contenu</a>
+
+  <header class="barre">
+    <a class="marque" href="./" aria-label="Yori, ouvrir l'app">Yori</a>
+    <a class="bouton" href="./">Ouvrir Yori</a>
+  </header>
+
+  <!--
+    À COMPLÉTER AVANT LE LANCEMENT, puis à faire relire par une personne dont c'est le métier :
+    1. « Qui s'occupe de tes données » : le nom (ou la raison sociale), le statut et l'adresse de l'éditeur.
+    2. La durée de conservation de la liste d'attente (ici : un an après la sortie de l'app).
+    3. Le service d'envoi des e-mails, quand il sera choisi.
+  -->
+  <main id="contenu">
+    <section class="texte">
+      <p class="surtitre">Confidentialité</p>
+      <h1>Tes données, en clair</h1>
+      <p class="chapo">Un journal intime, c'est personnel. Voici ce que Yori garde, où, pourquoi, et comment tout récupérer ou tout effacer.</p>
+
+      <div class="encart">
+        <p><b>L'essentiel.</b> Sans compte, ton journal ne quitte pas ton téléphone. Avec un compte, une copie est gardée en France pour que tu la retrouves ailleurs. Yori ne vend rien, n'affiche aucune publicité et ne te suit pas d'un site à l'autre.</p>
+      </div>
+
+      <h2>Sans compte : tout reste sur ton téléphone</h2>
+      <p>Tu peux ouvrir tes enveloppes et écrire sans rien nous donner. Tes pages, tes photos, tes humeurs, ta collection et tes lettres sont rangées dans ton navigateur, sur ton appareil. Nous n'y avons pas accès.</p>
+      <p>Revers de la médaille : si tu vides les données de ton navigateur, ou s'il le fait de lui-même après une longue absence, ton journal disparaît. C'est pour cela que la sauvegarde existe.</p>
+
+      <h2>La liste d'attente</h2>
+      <p>Si tu laisses ton e-mail pour être prévenue de la sortie de l'app, nous gardons :</p>
+      <ul>
+        <li>ton <b>adresse e-mail</b>&nbsp;;</li>
+        <li>la <b>date</b> de ton inscription&nbsp;;</li>
+        <li><b>d'où tu t'es inscrite</b> (le site ou la démo) et, si tu es arrivée par l'une de nos vidéos, laquelle.</li>
+      </ul>
+      <p>Cela sert à t'écrire le jour du lancement, et à savoir quelles vidéos donnent envie. Rien d'autre. Nous gardons ton adresse jusqu'à ce que tu la retires, et au plus tard un an après la sortie de l'app.</p>
+
+      <h2>Avec un compte : la sauvegarde de ton journal</h2>
+      <p>Le compte est facultatif. Il sert à une seule chose : retrouver ton journal sur un autre téléphone. Si tu en crées un, nous gardons :</p>
+      <ul>
+        <li>ton <b>adresse e-mail</b>, pour te reconnaître (pas de mot de passe : tu reçois un code)&nbsp;;</li>
+        <li>tes <b>pages</b> : le texte, les décorations et leur mise en page&nbsp;;</li>
+        <li>tes <b>photos</b> et les stickers que tu as créés&nbsp;;</li>
+        <li>ta <b>collection</b>, tes <b>lettres</b>, ton prénom et quelques réglages&nbsp;;</li>
+        <li>la date à laquelle tu as accepté la sauvegarde.</li>
+      </ul>
+      <p>Nous ne gardons <b>pas</b> ton année de naissance.</p>
+      <p><b>Tes humeurs restent sur ton téléphone.</b> Elles en disent beaucoup sur toi, alors elles ne sont sauvegardées que si tu coches une case prévue pour cela. Tu peux la décocher quand tu veux : elles sont alors retirées de la sauvegarde.</p>
+
+      <h2>Qui peut lire ton journal</h2>
+      <p>Chaque journal est fermé à clé : aucun autre compte ne peut le lire, le modifier ou l'effacer. Ce verrou est posé dans la base de données elle-même, et nous le vérifions par des tests.</p>
+      <p>Par honnêteté : les données sont protégées pendant leur transport et sur les serveurs, mais elles ne sont pas chiffrées d'une façon qui nous empêcherait techniquement d'y accéder. La personne qui administre Yori pourrait donc, en théorie, ouvrir la base. Nous nous engageons à ne jamais lire un journal, sauf si tu nous le demandes pour résoudre un problème.</p>
+
+      <h2>Où sont tes données</h2>
+      <ul>
+        <li>La liste d'attente et les sauvegardes sont hébergées par <b>Supabase</b>, dans un centre de données situé à <b>Paris</b>.</li>
+        <li>Le site est servi par <b>Netlify</b> et la démo par <b>GitHub</b>. Comme tout hébergeur, ils voient passer l'adresse IP de ton appareil quand une page se charge, et la conservent un temps limité pour la sécurité.</li>
+      </ul>
+      <p>Ces prestataires travaillent pour Yori et n'ont pas le droit d'utiliser tes données pour autre chose. Certains sont des sociétés américaines : les données de ton journal, elles, sont stockées en France.</p>
+
+      <h2>Ce que Yori ne fait pas</h2>
+      <ul>
+        <li>Pas de publicité, pas de revente de données.</li>
+        <li>Pas de traceur publicitaire, pas de suivi d'un site à l'autre.</li>
+        <li>Pas de mesure d'audience pour l'instant. Si nous en ajoutons une, ce sera un outil sans cookie, qui ne lit jamais le contenu de tes pages, et cette page sera mise à jour.</li>
+      </ul>
+      <p>Yori enregistre dans ton navigateur de quoi fonctionner : ton journal, tes réglages, ta connexion si tu as un compte et, si tu es arrivée par une vidéo, laquelle.</p>
+
+      <h2>Tout récupérer, tout effacer</h2>
+      <ul>
+        <li><b>Récupérer.</b> Dans l'app, « Moi » puis « Télécharger mes données » te donne un fichier avec tout ton journal et tes photos.</li>
+        <li><b>Effacer ton compte.</b> Dans l'app, « Moi », « Gérer » puis « Supprimer mon compte ». Ta sauvegarde, tes photos en ligne et ton adresse e-mail sont effacées de nos serveurs tout de suite. Ton inscription à la liste d'attente part avec.</li>
+        <li><b>Quitter la liste d'attente</b>, corriger une information ou poser une question : écris à <a href="mailto:hello@getyori.app">hello@getyori.app</a>. Nous répondons sous un mois au plus.</li>
+      </ul>
+      <p>Tu as aussi le droit de t'opposer à un usage de tes données, d'en demander la limitation et, si tu estimes que nous n'avons pas respecté tes droits, de t'adresser à la CNIL : <a href="https://www.cnil.fr/fr/plaintes" rel="noopener">cnil.fr</a>.</p>
+
+      <h2>Ton âge</h2>
+      <p>Yori est pensé pour les 15 ans et plus. Si tu as moins de 15 ans, ne crée pas de compte et ne nous laisse pas ton adresse : parles-en d'abord à tes parents.</p>
+
+      <h2>Qui s'occupe de tes données</h2>
+      <p>Yori est un projet en préparation. La personne qui l'édite est responsable de tes données et répond à <a href="mailto:hello@getyori.app">hello@getyori.app</a>.</p>
+
+      <p class="date">Dernière mise à jour : 12 décembre 2026. Si cette page change sur un point important, nous te prévenons dans l'app ou par e-mail.</p>
+    </section>
+  </main>
+
+  <footer class="pied">
+    <p>Yori · <a href="mailto:hello@getyori.app">hello@getyori.app</a></p>
+  </footer>
+</body>
+</html>
