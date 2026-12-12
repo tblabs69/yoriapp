@@ -1,6 +1,6 @@
 # Liste d'attente de Yori : mode d'emploi
 
-Les e-mails laissés sur getyori.app et dans la démo arrivent dans Supabase, dans le projet
+Les e-mails laissés sur getyori.app et dans l'app arrivent dans Supabase, dans le projet
 « yori » (hébergé à Paris, offre gratuite). Aucune adresse n'est écrite dans ce dépôt.
 
 ## Voir la liste
@@ -16,7 +16,7 @@ Chaque ligne est une inscrite :
 |---|---|
 | `email` | son adresse (une seule fois, même si elle s'inscrit deux fois) |
 | `inscrite_le` | la date et l'heure de l'inscription |
-| `origine` | `site` (getyori.app), `demo` (la carte « Envie de garder Yori ? ») ou `import` (ancienne feuille Google) |
+| `origine` | `site` (getyori.app), `app` (la carte « Yori en app, ça te dit ? ») ou `import` (ancienne feuille Google) |
 | `video` | la vidéo qui l'a amenée, si elle est arrivée par un lien de vidéo |
 | `consentement` | la version du texte affiché sous le formulaire ce jour-là |
 
@@ -39,7 +39,7 @@ Mets dans la bio ou la description de chaque vidéo un lien de cette forme :
 
 Le mot après `?v=` est libre : lettres minuscules sans accent, chiffres, tiret ou tiret bas,
 40 caractères au plus (`souvenirs`, `creative`, `collection-2`…). Il est retenu quand la
-visiteuse passe du site à la démo, et il se retrouve dans la colonne `video`.
+visiteuse passe du site à l'app, et il se retrouve dans la colonne `video`.
 
 ## Compter les inscrites par vidéo
 
@@ -57,9 +57,9 @@ ligne puis clique sur **Delete**. La suppression est définitive.
 
 ## À savoir
 
-- **Personne ne peut lire la liste depuis l'extérieur.** Le site et la démo peuvent seulement
+- **Personne ne peut lire la liste depuis l'extérieur.** Le site et l'app peuvent seulement
   ajouter une adresse. C'est vérifié par `node outils/tester-liste-attente.mjs`, qui ajoute une
-  adresse de test à supprimer ensuite (la commande est indiquée en haut du fichier).
+  adresse et un vote de test à supprimer ensuite (les commandes sont indiquées en haut du fichier).
 - **La clé visible dans le code du site est la clé publique.** C'est normal et sans risque.
   La clé secrète (« Secret key » dans Settings > API Keys) ne doit jamais être copiée dans le
   code, dans un message ou dans ce dépôt.
@@ -73,11 +73,48 @@ ligne puis clique sur **Delete**. La suppression est définitive.
 
 ---
 
+# Vote sur les avantages Yori+ : mode d'emploi
+
+Dans l'app, en bas de **Moi**, la carte Yori+ demande : « Qu'est-ce qui te ferait le plus envie ? »
+Chaque utilisatrice choisit une fois entre la collection du mois, les Polaroïds en plus et la
+papeterie en plus. Le choix est compté sans nom ni adresse.
+
+Pour voir les résultats : dans Supabase, **SQL Editor**, colle ceci et clique sur **Run** :
+
+    select choix, count(*) as votes
+    from public.votes_yori_plus
+    group by choix
+    order by votes desc;
+
+Et par vidéo TikTok :
+
+    select coalesce(video, '(sans lien de vidéo)') as video, choix, count(*) as votes
+    from public.votes_yori_plus
+    group by 1, 2
+    order by 1, votes desc;
+
+Le script qui a créé cette table est dans `supabase/03_votes_yori_plus.sql`.
+
+---
+
+# L'app en production : ce qu'il faut savoir
+
+- **L'adresse de l'app est https://getyori.app/app/.** C'est celle à donner partout. Une copie tourne
+  aussi sur https://tblabs69.github.io/yoriapp/v2/ ; les journaux écrits sur l'une ne se voient pas
+  sur l'autre, sauf en se connectant à la même sauvegarde.
+- **Publier une nouvelle version** : GitHub se met à jour tout seul quand Claude pousse le code, mais
+  getyori.app ne change que lorsque tu redéposes le dossier `Documents\getyori-site` sur Netlify.
+- **Les raccourcis de test** (pages d'exemple, rouvrir une enveloppe, faire arriver les lettres,
+  revoir l'accueil) ne sont plus visibles. Pour les retrouver sur un appareil, ouvre l'app une fois
+  avec `?outils=1` à la fin de l'adresse ; `?outils=0` les recache.
+
+---
+
 # Comptes et sauvegarde du journal : mode d'emploi
 
 ## Où on en est
 
-La sauvegarde est **ouverte à tout le monde** depuis la démo version 28 (12 décembre 2026). Le compte
+La sauvegarde est **ouverte à tout le monde** depuis le 12 décembre 2026. Le compte
 reste facultatif : on écrit sans s'inscrire, et « Sauvegarder mon journal » est proposé dans **Moi**,
 puis sur l'accueil après deux jours d'écriture.
 
@@ -89,9 +126,9 @@ statut et l'adresse de qui édite Yori, et la faire relire.
 
 ## L'essayer toi-même
 
-1. Ouvre la démo, va dans **Moi**, puis **Sauvegarder mon journal**.
+1. Ouvre l'app (https://getyori.app/app/), va dans **Moi**, puis **Sauvegarder mon journal**.
 2. Donne ton adresse e-mail, puis recopie le code reçu.
-3. Pour vérifier que tout suit : ouvre la démo dans un autre navigateur, touche
+3. Pour vérifier que tout suit : ouvre l'app dans un autre navigateur, touche
    « J'ai déjà un journal » sur le premier écran, et connecte-toi avec la même adresse.
 
 ## Les e-mails : Resend

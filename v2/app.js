@@ -15,6 +15,16 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const STOCKAGE = 'yori.v2';
+  // Les raccourcis de test (pages d'exemple, rouvrir une enveloppe…) ne sont pas pour les utilisatrices :
+  // ils n'apparaissent qu'après avoir ouvert l'app une fois avec ?outils=1 (et disparaissent avec ?outils=0).
+  const OUTILS_DE_TEST = (() => {
+    try {
+      const q = new URLSearchParams(location.search).get('outils');
+      if (q === '1') localStorage.setItem('yori.outils', '1');
+      if (q === '0') localStorage.removeItem('yori.outils');
+      return localStorage.getItem('yori.outils') === '1';
+    } catch { return false; }
+  })();
 
   const RARETES = {
     commun: { nom: 'Commun', couleur: 'var(--commun)' },
@@ -2223,10 +2233,10 @@
             : n === 0 ? `${PAGES_POUR_BONUS} pages cette semaine, et une enveloppe bonus est à toi.`
             : `${n} page${n > 1 ? 's' : ''} cette semaine. Encore ${PAGES_POUR_BONUS - n} pour une enveloppe bonus.`}</p>
         </div>
-        ${ouverte ? '<button class="lien" id="btn-demo-env" type="button">Démo : rouvrir une enveloppe</button>' : ''}
+        ${ouverte && OUTILS_DE_TEST ? '<button class="lien" id="btn-test-env" type="button">Test : rouvrir une enveloppe</button>' : ''}
       </div>`;
-    const demo = $('#btn-demo-env', z);
-    if (demo) demo.addEventListener('click', () => { etat.derniereEnveloppe = null; sauver(); rendreAccueil(); });
+    const rouvrir = $('#btn-test-env', z);
+    if (rouvrir) rouvrir.addEventListener('click', () => { etat.derniereEnveloppe = null; sauver(); rendreAccueil(); });
   }
 
   /* ---------- SUGGESTION DU MOMENT (une seule à la fois) ---------- */
@@ -2248,7 +2258,16 @@
     return fetch(`${SERVEUR.url}/rest/v1/rpc/rejoindre_liste_attente`, {
       method: 'POST',
       headers: { apikey: SERVEUR.cle, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_email: email, p_origine: 'demo', p_video: etat.profil.video || null, p_consentement: MENTION_LISTE }),
+      body: JSON.stringify({ p_email: email, p_origine: 'app', p_video: etat.profil.video || null, p_consentement: MENTION_LISTE }),
+    }).then(r => { if (!r.ok) throw new Error('refus ' + r.status); });
+  }
+  // Le vote sur les avantages Yori+ : un choix compté sans nom ni adresse, une fois par téléphone.
+  const VOTES_PLUS = [['collection', 'La collection', 'la collection du mois'], ['polaroids', 'Les Polaroïds', 'les Polaroïds en plus'], ['papeterie', 'La papeterie', 'la papeterie en plus']];
+  function voterYoriPlus(choix) {
+    return fetch(`${SERVEUR.url}/rest/v1/rpc/voter_yori_plus`, {
+      method: 'POST',
+      headers: { apikey: SERVEUR.cle, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_choix: choix, p_video: etat.profil.video || null }),
     }).then(r => { if (!r.ok) throw new Error('refus ' + r.status); });
   }
   const joursEcrits = () => new Set(etat.pages.filter(p => p.texte.trim() || p.stickers.length).map(p => p.date)).size;
@@ -2271,15 +2290,15 @@
     }
     if (!p.listeAttente && !inscrite && joursEcrits() >= 1) {
       z.innerHTML = `<div class="carte suggestion">
-          <p class="surtitre">Bientôt sur ton téléphone</p>
-          <h2 class="titre-2">Envie de garder Yori ?</h2>
-          <p class="discret">L'app arrive bientôt. Laisse ton e-mail et on te prévient le jour du lancement, une seule fois.</p>
+          <p class="surtitre">Bientôt sur iPhone et Android</p>
+          <h2 class="titre-2">Yori en app, ça te dit ?</h2>
+          <p class="discret">L'app à télécharger arrive bientôt. Laisse ton e-mail et on te prévient le jour de sa sortie, une seule fois.</p>
           <form class="sg-form" id="sg-form" novalidate>
             <label class="invisible" for="sg-email">Ton adresse e-mail</label>
             <input class="sg-champ" id="sg-email" type="email" autocomplete="email" inputmode="email" placeholder="ton@email.com" required>
             <button class="bouton terracotta petit" type="submit">Me prévenir</button>
           </form>
-          <p class="sg-mentions">Ton e-mail sert seulement à te prévenir du lancement. Si tu viens d'une de nos vidéos, on note laquelle. Pour le retirer, écris à hello@getyori.app.</p>
+          <p class="sg-mentions">Ton e-mail sert seulement à te prévenir de la sortie de l'app. Si tu viens d'une de nos vidéos, on note laquelle. Pour le retirer, écris à hello@getyori.app.</p>
           <button class="lien" id="sg-non" type="button">Non merci</button>
         </div>`;
       $('#sg-non', z).addEventListener('click', () => { p.listeAttente = 'non'; sauver(); rendreSuggestion(); });
@@ -2294,8 +2313,8 @@
         rejoindreListe(email).then(() => {
           try { localStorage.setItem('yori_subscribed', 'true'); } catch { /* rien */ }
           p.listeAttente = 'oui'; sauver();
-          suivre('liste_attente', { source: 'demo' });
-          z.innerHTML = `<div class="carte suggestion merci"><h2 class="titre-2">Merci, c'est noté !</h2><p class="discret">On t'écrit le jour du lancement. D'ici là, ton journal t'attend ici.</p></div>`;
+          suivre('liste_attente', { source: 'app' });
+          z.innerHTML = `<div class="carte suggestion merci"><h2 class="titre-2">Merci, c'est noté !</h2><p class="discret">On t'écrit le jour de la sortie. D'ici là, ton journal t'attend ici.</p></div>`;
         }).catch(() => {
           btn.disabled = false; btn.textContent = texte;
           toast(navigator.onLine === false ? 'Pas de connexion pour l’instant. Réessaie un peu plus tard.' : 'Ça n’a pas marché cette fois. Réessaie dans un instant.');
@@ -2528,7 +2547,7 @@
       </article>`);
   }
 
-  /* ---------- DÉMO : PAGES D'EXEMPLE ---------- */
+  /* ---------- OUTIL DE TEST : PAGES D'EXEMPLE ---------- */
   function creerPagesExemple() {
     const textes = [
       'Balade au marché avec maman, on a pris des fraises et des pivoines.',
@@ -3008,28 +3027,51 @@
       </div>
       <div class="carte bientot">
         <div class="logo">${sceau(34)}<span>Yori<b>+</b></span><em>Bientôt</em></div>
-        <p class="discret">Yori reste gratuit, enveloppe du jour et sauvegarde de ton journal comprises. Plus tard, Yori+ ajoutera de quoi décorer encore plus :</p>
+        <p class="discret">Yori reste gratuit, enveloppe du jour et sauvegarde de ton journal comprises. Plus tard, Yori+ ajoutera de quoi décorer encore plus :</p>
         <ul class="avantages">
           <li><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg><div><b>Une collection en plus chaque mois</b><span>À voir en entier avant de choisir, et à garder pour toujours.</span></div></li>
           <li><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 16l4.5-4 4 3.5 2.5-2 5 4"/></svg><div><b>Plus de Polaroïds</b><span>Plusieurs photos encadrées sur une même page.</span></div></li>
           <li><svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.2L16.5 4.5l3 3L8.2 18.8z"/><path d="M14.5 6.5l3 3"/></svg><div><b>Encore plus de papeterie</b><span>De nouvelles écritures, encres, masking tapes et fonds de page.</span></div></li>
         </ul>
+        ${etat.profil.votePlus
+          ? `<p class="discret vote-plus">Merci ! C'est noté : tu aimerais d'abord <b>${(VOTES_PLUS.find(v => v[0] === etat.profil.votePlus) || ['', '', 'cet avantage'])[2]}</b>.</p>`
+          : `<div class="vote-plus">
+              <p class="discret"><b>Qu'est-ce qui te ferait le plus envie ?</b> Ton avis décide de ce qu'on prépare en premier.</p>
+              <div class="choix-ligne" role="group" aria-label="L'avantage Yori+ qui me ferait le plus envie">${VOTES_PLUS.map(([id, nom]) => `<button type="button" data-vote="${id}">${nom}</button>`).join('')}</div>
+            </div>`}
       </div>
       <div class="reglages">
         ${(etat.copies || []).length ? `<button class="lien" id="voir-copies" type="button">Versions mises de côté (${etat.copies.length})</button>` : ''}
         <button class="lien" id="telecharger-donnees" type="button">Télécharger mes données</button>
         <a class="lien" href="${CONFIDENTIALITE}" target="_blank" rel="noopener">Confidentialité</a>
         <button class="lien" id="voir-chances" type="button">Voir les chances de l'enveloppe</button>
-        <button class="lien" id="demo-pages" type="button">Démo : ajouter des pages d'exemple</button>
-        <button class="lien" id="demo-lettres" type="button">Démo : faire arriver mes lettres</button>
-        <button class="lien" id="revoir-accueil" type="button">Démo : revoir l'accueil</button>
-        <button class="lien" id="reinit" type="button">Démo : tout réinitialiser</button>
+        <button class="lien" id="reinit" type="button">Effacer mon journal de ce téléphone</button>
+        ${OUTILS_DE_TEST ? `<button class="lien" id="test-pages" type="button">Test : ajouter des pages d'exemple</button>
+        <button class="lien" id="test-lettres" type="button">Test : faire arriver mes lettres</button>
+        <button class="lien" id="revoir-accueil" type="button">Test : revoir l'accueil</button>` : ''}
       </div>`;
     const d = new Date();
     $('#moi-recap', z).addEventListener('click', () => feuilleRecap(d.getFullYear(), d.getMonth()));
     $('#moi-lettre', z).addEventListener('click', ecrireLettre);
     $$('[data-l]', z).forEach(b => b.addEventListener('click', () => relireLettre(etat.lettres.find(l => l.id === b.dataset.l))));
-    $('#demo-lettres', z).addEventListener('click', () => {
+    const surClic = (cible, f) => { const b = $(cible, z); if (b) b.addEventListener('click', f); };
+    $$('[data-vote]', z).forEach(b => b.addEventListener('click', () => {
+      const tous = $$('[data-vote]', z);
+      if (tous.some(x => x.disabled)) return;
+      tous.forEach(x => { x.disabled = true; });
+      b.classList.add('actif');
+      voterYoriPlus(b.dataset.vote).then(() => {
+        etat.profil.votePlus = b.dataset.vote; sauver();
+        suivre('vote_yori_plus', { choix: b.dataset.vote });
+        rendrePlus();
+        toast('Merci, c’est noté !');
+      }).catch(() => {
+        tous.forEach(x => { x.disabled = false; });
+        b.classList.remove('actif');
+        toast(navigator.onLine === false ? 'Pas de connexion pour l’instant. Réessaie un peu plus tard.' : 'Ça n’a pas marché cette fois. Réessaie dans un instant.');
+      });
+    }));
+    surClic('#test-lettres', () => {
       const n = etat.lettres.filter(l => !l.ouverte).length;
       etat.lettres.forEach(l => { if (!l.ouverte) l.arrive = aujourdhui(); });
       sauver();
@@ -3053,18 +3095,23 @@
       if (!e.target.checked && sauvegarde && serveur.session && sauvegarde.humeurs) sauvegarde.reglerHumeurs(false).catch(() => {});
       toast(e.target.checked ? 'Tes humeurs seront gardées' : 'Humeurs effacées');
     });
-    $('#demo-pages', z).addEventListener('click', () => {
+    surClic('#test-pages', () => {
       const n = creerPagesExemple();
       verifierBonusSemaine();
       rendrePlus();
       toast(n ? `${n} pages d'exemple ajoutées` : 'Les pages d’exemple sont déjà là');
     });
-    $('#revoir-accueil', z).addEventListener('click', () => { Object.assign(etat.profil, { onboardingFini: false, etape: null, premiereOuverte: false }); sauver(); onboarding.demarrer(); });
+    surClic('#revoir-accueil', () => { Object.assign(etat.profil, { onboardingFini: false, etape: null, premiereOuverte: false }); sauver(); onboarding.demarrer(); });
     $('#reinit', z).addEventListener('click', async () => {
-      if (!confirm('Effacer toutes les pages et la collection de cette démo ?')) return;
+      const connectee = !!(sauvegarde && serveur.session);
+      if (!confirm(connectee
+        ? 'Effacer ton journal de ce téléphone ? Tes pages, ta collection et tes photos disparaîtront d’ici. Ta sauvegarde en ligne, elle, est conservée : tu pourras la retrouver en te reconnectant.'
+        : 'Effacer ton journal de ce téléphone ? Tes pages, ta collection et tes photos seront perdues pour de bon.')) return;
       // Avec une sauvegarde : on se déconnecte d'abord, pour que l'effacement ne parte pas sur le serveur.
-      if (sauvegarde && serveur.session) await sauvegarde.fermer();
-      etat = etatInitial(); sauver(); onboarding.demarrer();
+      if (connectee) await sauvegarde.fermer();
+      etat = etatInitial(); sauver();
+      try { const db = await basePhotos; db.transaction('photos', 'readwrite').objectStore('photos').clear(); photosURL.clear(); } catch { /* rien */ }
+      onboarding.demarrer();
     });
   }
 
@@ -3219,8 +3266,8 @@
             <h1 class="ob-titre">On se retrouve bientôt !</h1>
             <p class="ob-texte">Yori est pensé pour les 15 ans et plus. Ton enveloppe t'attendra le moment venu.</p>
           </div>
-          <div class="ob-bas"><button class="lien" id="ob-demo-reset" type="button">Démo : recommencer</button></div>`,
-        z => $('#ob-demo-reset', z).addEventListener('click', () => { etat = etatInitial(); sauver(); onboarding.demarrer(); }));
+          ${OUTILS_DE_TEST ? '<div class="ob-bas"><button class="lien" id="ob-test-reset" type="button">Test : recommencer</button></div>' : ''}`,
+        z => { const b = $('#ob-test-reset', z); if (b) b.addEventListener('click', () => { etat = etatInitial(); sauver(); onboarding.demarrer(); }); });
       },
 
       // Après la première page : le prénom, et c'est tout.

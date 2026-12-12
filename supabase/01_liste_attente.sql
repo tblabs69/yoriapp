@@ -2,7 +2,7 @@
 -- À exécuter une fois dans Supabase (SQL Editor). Peut être relancé sans risque.
 --
 -- Principe : personne ne lit ni n'écrit directement dans la table depuis l'extérieur.
--- Le site et la démo appellent une seule fonction, qui vérifie l'adresse et l'ajoute.
+-- Le site et l'app appellent une seule fonction, qui vérifie l'adresse et l'ajoute.
 -- La fonction répond toujours pareil, que l'adresse soit nouvelle ou déjà inscrite :
 -- on ne peut donc pas s'en servir pour savoir si quelqu'un est sur la liste.
 
@@ -12,8 +12,8 @@ create table if not exists public.liste_attente (
   id           uuid primary key default gen_random_uuid(),
   email        extensions.citext not null unique,
   inscrite_le  timestamptz not null default now(),
-  -- D'où vient l'inscription : le site, la démo, ou la reprise de l'ancienne feuille Google.
-  origine      text not null check (origine in ('site', 'demo', 'import')),
+  -- D'où vient l'inscription : le site, l'app, ou la reprise de l'ancienne feuille Google.
+  origine      text not null check (origine in ('site', 'app', 'import')),
   -- Le lien de la vidéo qui l'a amenée (getyori.app/?v=souvenirs donne « souvenirs »), s'il y en a un.
   video        text check (video ~ '^[a-z0-9_-]{1,40}$'),
   -- La version du texte affiché sous le formulaire au moment de l'inscription.
@@ -22,6 +22,11 @@ create table if not exists public.liste_attente (
 
 comment on table public.liste_attente is
   'E-mails à prévenir du lancement. Accès extérieur fermé : seule la fonction rejoindre_liste_attente y écrit.';
+
+-- Si la table existait déjà avec l'ancien nom « demo » pour l'app, on la met à jour.
+alter table public.liste_attente drop constraint if exists liste_attente_origine_check;
+update public.liste_attente set origine = 'app' where origine = 'demo';
+alter table public.liste_attente add constraint liste_attente_origine_check check (origine in ('site', 'app', 'import'));
 
 -- Accès fermé : la sécurité par ligne est active et aucune règle n'ouvre quoi que ce soit.
 alter table public.liste_attente enable row level security;
@@ -41,11 +46,13 @@ as $$
 declare
   v_email text := lower(btrim(coalesce(p_email, '')));
   v_video text := lower(btrim(coalesce(p_video, '')));
+  -- Les téléphones qui ont encore l'ancienne version de l'app envoient « demo » : c'est la même chose.
+  v_origine text := case when p_origine = 'demo' then 'app' else p_origine end;
 begin
   if length(v_email) > 254 or v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]{2,}$' then
     raise exception 'adresse invalide' using errcode = '22023';
   end if;
-  if p_origine is null or p_origine not in ('site', 'demo') then
+  if v_origine is null or v_origine not in ('site', 'app') then
     raise exception 'origine invalide' using errcode = '22023';
   end if;
   if p_consentement is null or p_consentement !~ '^[a-z0-9_-]{1,40}$' then
@@ -63,13 +70,13 @@ begin
   end if;
 
   insert into public.liste_attente (email, origine, video, consentement)
-  values (v_email, p_origine, v_video, p_consentement)
+  values (v_email, v_origine, v_video, p_consentement)
   on conflict (email) do nothing;
 end;
 $$;
 
 comment on function public.rejoindre_liste_attente(text, text, text, text) is
-  'Seule porte d''entrée de la liste d''attente pour le site et la démo.';
+  'Seule porte d''entrée de la liste d''attente pour le site et l''app.';
 
 revoke all on function public.rejoindre_liste_attente(text, text, text, text) from public;
 grant execute on function public.rejoindre_liste_attente(text, text, text, text) to anon, authenticated;
