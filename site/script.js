@@ -14,6 +14,10 @@
   /* Collections */
   const COLLECTIONS = [
     ['Ma journée', 'Météo, repas, lieux, petites victoires'],
+    ['Forêt féerique', 'Champignons lumineux, lucioles, porte de fée'],
+    ['À rembobiner', 'Cassette, téléphone à clapet, journal à cadenas'],
+    ['Rubans & petits trésors', 'Nœud de satin, perles, coiffeuse'],
+    ['Grimoire & bougies', 'Vieux grimoire, jeu d’oracle, chat noir'],
     ['Courrier & petits papiers', 'Timbres, tickets, cachets de cire'],
     ['Herbier', 'Fleurs séchées et feuilles pressées'],
     ['Petites bêtes des bois', 'Faon, renard, mésange, libellule'],
@@ -26,7 +30,7 @@
   ];
   document.querySelector('[data-collections]').innerHTML = COLLECTIONS.map(([n, d]) => `<li><b>${n}</b><span>${d}</span></li>`).join('');
 
-  const DEFILE = ['pizza', 'timbre_fleuri', 'coquelicot', 'faon', 'tambour_broderie', 'pile_de_livres', 'croissant_de_lune', 'latte_art', 'sakura', 'bubble_tea',
+  const DEFILE = ['amanite', 'cassette_audio', 'noeud_de_satin', 'chat_noir', 'pizza', 'timbre_fleuri', 'coquelicot', 'faon', 'tambour_broderie', 'pile_de_livres', 'croissant_de_lune', 'latte_art', 'sakura', 'bubble_tea',
     'lettre_cachetee', 'ginkgo', 'mesange', 'pelote_laine', 'fauteuil_lecture', 'amethyste', 'croissant', 'rosette', 'billet_de_concert', 'lavande', 'libellule', 'cookie'];
   const piste = document.querySelector('[data-defile]');
   piste.innerHTML = [...DEFILE, ...DEFILE].map(id => `<img src="app/assets/stickers/${id}.webp" alt="" loading="lazy" width="112" height="112">`).join('');
