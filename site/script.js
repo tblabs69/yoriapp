@@ -56,7 +56,7 @@
   const SERVEUR = { url: 'https://evjrfgwwmbmaszwdsong.supabase.co', cle: 'sb_publishable_soMdgMRZLMmKKYaq452gGQ_LJMFXKsw' };
   const MENTION_LISTE = 'lancement-v1'; // version du texte affiché sous le formulaire
 
-  /* Lien d'une vidéo : getyori.app/?v=souvenirs. On le garde pour l'inscription et on le transmet à la démo. */
+  /* Lien d'une vidéo : getyori.app/?v=souvenirs. On le garde pour l'inscription et on le transmet à l'app. */
   const videoValide = v => /^[a-z0-9_-]{1,40}$/.test(v || '');
   let origineVideo = '';
   try { origineVideo = (new URLSearchParams(location.search).get('v') || '').toLowerCase(); } catch { /* rien */ }
