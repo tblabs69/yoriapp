@@ -3008,7 +3008,7 @@
       </div>
       <div class="carte bientot">
         <div class="logo">${sceau(34)}<span>Yori<b>+</b></span><em>Bientôt</em></div>
-        <p class="discret">Yori reste gratuit, enveloppe du jour comprise. La sauvegarde de ton journal le sera aussi. Plus tard, Yori+ ajoutera de quoi décorer encore plus :</p>
+        <p class="discret">Yori reste gratuit, enveloppe du jour et sauvegarde de ton journal comprises. Plus tard, Yori+ ajoutera de quoi décorer encore plus :</p>
         <ul class="avantages">
           <li><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg><div><b>Une collection en plus chaque mois</b><span>À voir en entier avant de choisir, et à garder pour toujours.</span></div></li>
           <li><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 16l4.5-4 4 3.5 2.5-2 5 4"/></svg><div><b>Plus de Polaroïds</b><span>Plusieurs photos encadrées sur une même page.</span></div></li>
