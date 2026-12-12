@@ -77,24 +77,39 @@ ligne puis clique sur **Delete**. La suppression est définitive.
 
 ## Où on en est
 
-La sauvegarde est construite et testée, mais **cachée du public**. Il manque une seule chose pour
-l'ouvrir : un service d'envoi d'e-mails. Sans lui, Supabase n'écrit qu'à l'adresse de ton propre
-compte Supabase, deux fois par heure au plus, avec un e-mail en anglais qui contient un lien au lieu
-d'un code.
+La sauvegarde est construite, testée, et **les e-mails de connexion fonctionnent** : n'importe
+quelle adresse reçoit un code à 6 chiffres, valable 30 minutes, dans un e-mail en français envoyé
+par `Yori <hello@getyori.app>`.
+
+Elle reste **cachée du public** tant que tu ne l'as pas décidé : il faut d'abord compléter la page
+de confidentialité (qui édite Yori) et la faire relire.
 
 ## L'essayer toi-même
 
-1. Sur ton téléphone, ouvre la démo avec `?comptes=1` à la fin de l'adresse :
+1. Ouvre la démo avec `?comptes=1` à la fin de l'adresse :
    `https://tblabs69.github.io/yoriapp/v2/?comptes=1`
 2. Va dans **Moi**, puis **Sauvegarder mon journal**.
-3. Donne l'adresse e-mail de ton compte Supabase (c'est la seule acceptée pour l'instant).
-4. Ouvre l'e-mail « Your sign-in link » **sur le même téléphone** et touche « Sign in ».
-5. La démo se rouvre et affiche « C'est fait ! ».
-
-Pour vérifier que tout suit : ouvre la même adresse dans un autre navigateur, touche
-« J'ai déjà un journal » sur le premier écran, et refais les étapes 3 à 5.
+3. Donne ton adresse e-mail, puis recopie le code reçu.
+4. Pour vérifier que tout suit : ouvre la même adresse dans un autre navigateur, touche
+   « J'ai déjà un journal » sur le premier écran, et connecte-toi avec la même adresse.
 
 Pour recacher la sauvegarde sur un appareil : ajoute `?comptes=0` à l'adresse.
+
+## Les e-mails : Resend
+
+Les codes partent par **Resend** (compte créé avec ton compte Google, offre gratuite), depuis
+l'Irlande. Le domaine getyori.app y est vérifié grâce à trois réglages ajoutés dans Netlify
+(`resend._domainkey`, `rsend`, `send`). Ta boîte `hello@getyori.app` n'a pas changé.
+
+- **Voir les e-mails partis** : https://resend.com/emails (statut « Delivered » quand c'est arrivé).
+- **Limite de l'offre gratuite : 100 e-mails par jour**, 3 000 par mois. Au-delà, les nouvelles
+  connexions échouent jusqu'au lendemain ; l'offre suivante coûte 20 $ par mois.
+- **Limites côté Supabase** : 25 e-mails par heure, et un seul par minute pour une même adresse.
+  Elles se règlent dans Authentication > Rate Limits.
+- **Les textes des e-mails** : Supabase, Authentication > Emails, modèles « Confirm sign up » et
+  « Magic link or OTP ». Ils doivent garder `{{ .Token }}`, qui est remplacé par le code.
+- Resend a un accès aux réglages de connexion de l'organisation Supabase « yori ». Pour le
+  retirer : Supabase, réglages de l'organisation, applications autorisées.
 
 ## Ce que fait la sauvegarde
 
@@ -120,24 +135,12 @@ le demande pour résoudre un problème.
 
 ## Ouvrir la sauvegarde à tout le monde
 
-Trois étapes, à faire avec Claude :
+1. Compléter la page de confidentialité (`v2/confidentialite.html`) : qui édite Yori, avec son
+   statut et son adresse. La faire relire.
+2. Dans `v2/app.js`, passer `COMPTES_OUVERTS` à `true`, puis publier.
 
-1. **Un service d'envoi d'e-mails** (par exemple Brevo) : créer le compte, puis ajouter quelques
-   lignes dans les réglages du domaine getyori.app pour que les e-mails n'arrivent pas en spam.
-2. **Dans Supabase**, Authentication > Emails > SMTP Settings : brancher ce service. Puis remplacer
-   les deux modèles « Confirm sign up » et « Magic link or OTP » par un e-mail en français qui donne
-   le code. Texte proposé :
-
-   Objet : `{{ .Token }} est ton code Yori`
-
-       <h2>Ton code Yori</h2>
-       <p>Recopie ce code dans l'app pour retrouver ton journal :</p>
-       <p style="font-size:28px;letter-spacing:4px"><b>{{ .Token }}</b></p>
-       <p>Il est valable 30 minutes. Si tu n'as rien demandé, tu peux ignorer cet e-mail.</p>
-
-3. **Dans `v2/app.js`**, passer `COMPTES_OUVERTS` à `true`, puis publier.
-
-Avant cela : compléter la page de confidentialité (qui édite Yori) et la faire relire.
+Pour la recacher ensuite : repasser `COMPTES_OUVERTS` à `false`. Les comptes déjà créés continuent
+de fonctionner.
 
 ## Les tests
 
