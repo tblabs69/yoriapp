@@ -51,8 +51,19 @@
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { video.removeAttribute('autoplay'); video.pause(); }
   maj();
 
-  /* Inscription à la liste d'attente (même Google Sheet que l'ancien site) */
-  const ADRESSE = 'https://script.google.com/macros/s/AKfycbxsn5MGQkBpM4VRUiQWBdAQhicPxsxzJL74YOgOiACql4KqSrV3QY2UYjwhcapfVA9XcQ/exec';
+  /* Inscription à la liste d'attente, sur le serveur de Yori (Supabase).
+     La clé ci-dessous est la clé publique : elle permet d'ajouter une adresse, jamais de lire la liste. */
+  const SERVEUR = { url: 'https://evjrfgwwmbmaszwdsong.supabase.co', cle: 'sb_publishable_soMdgMRZLMmKKYaq452gGQ_LJMFXKsw' };
+  const MENTION_LISTE = 'lancement-v1'; // version du texte affiché sous le formulaire
+
+  /* Lien d'une vidéo : getyori.app/?v=souvenirs. On le garde pour l'inscription et on le transmet à la démo. */
+  const videoValide = v => /^[a-z0-9_-]{1,40}$/.test(v || '');
+  let origineVideo = '';
+  try { origineVideo = (new URLSearchParams(location.search).get('v') || '').toLowerCase(); } catch { /* rien */ }
+  if (videoValide(origineVideo)) { try { localStorage.setItem('yori_v', origineVideo); } catch { /* rien */ } }
+  else { try { origineVideo = localStorage.getItem('yori_v') || ''; } catch { origineVideo = ''; } if (!videoValide(origineVideo)) origineVideo = ''; }
+  if (origineVideo) document.querySelectorAll('a[href="app/"]').forEach(a => { a.href = 'app/?v=' + encodeURIComponent(origineVideo); });
+
   const dejaInscrite = () => { try { return localStorage.getItem('yori_subscribed') === 'true'; } catch { return false; } };
   const noter = () => { try { localStorage.setItem('yori_subscribed', 'true'); localStorage.setItem('yori_last_submit', String(Date.now())); } catch { /* rien */ } };
   const tropTot = () => { try { return Date.now() - Number(localStorage.getItem('yori_last_submit') || 0) < 30000; } catch { return false; } };
@@ -70,11 +81,11 @@
       if (tropTot()) { retour.textContent = 'Encore un instant, puis réessaie.'; return; }
       const texte = btn.textContent;
       btn.disabled = true; btn.textContent = 'Inscription…'; retour.textContent = '';
-      // En mode no-cors, la réponse n'est pas lisible : si l'envoi part, on considère que c'est bon.
-      fetch(ADRESSE, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, timestamp: new Date().toISOString(), source: 'landing_v2' }) })
-        .then(() => { noter(); reussite(); })
-        .catch(() => { retour.textContent = 'La connexion a eu un petit souci. Réessaie dans un instant.'; btn.disabled = false; btn.textContent = texte; });
+      // « C'est noté » ne s'affiche qu'une fois l'adresse vraiment enregistrée.
+      fetch(`${SERVEUR.url}/rest/v1/rpc/rejoindre_liste_attente`, { method: 'POST', headers: { apikey: SERVEUR.cle, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_email: email, p_origine: 'site', p_video: origineVideo || null, p_consentement: MENTION_LISTE }) })
+        .then(r => { if (!r.ok) throw new Error('refus ' + r.status); noter(); reussite(); })
+        .catch(() => { retour.textContent = 'Ça n\u2019a pas marché cette fois. Réessaie dans un instant.'; btn.disabled = false; btn.textContent = texte; });
     });
   });
 })();
