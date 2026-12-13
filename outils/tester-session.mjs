@@ -10,7 +10,7 @@ let ok = 0, ko = 0; const noter = (c, n, d = '') => { c ? ok++ : ko++; console.l
 const j = await creer({ url, cle, stockage: boite(null) }).requete('/auth/v1/signup', { methode: 'POST', corps: {} });
 
 // 1. Une session dont le jeton est « expiré » : l'app doit en obtenir un nouveau toute seule.
-const stock = boite({ jeton: j.access_token, suite: j.refresh_token, expire: Date.now() - 1000, id: j.user.id, email: '' });
+const stock = boite({ jeton: j.access_token, suite: j.refresh_token, expire: Date.now() - 1000, id: j.user.id, email: '', par: 'code' });
 const s = creer({ url, cle, stockage: stock });
 const index = await s.lireIndex();
 noter(Array.isArray(index) && stock.lire().jeton !== j.access_token && stock.lire().expire > Date.now() + 60000, 'un jeton expiré est renouvelé automatiquement, et la session est gardée');

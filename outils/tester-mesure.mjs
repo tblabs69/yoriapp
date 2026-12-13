@@ -1,6 +1,7 @@
 // Vérifie les compteurs anonymes (v2/mesure.js) et le rapprochement des nouveautés entre deux téléphones,
 // sans réseau ni serveur. Usage : node outils/tester-mesure.mjs
 await import('../v2/mesure.js');
+await import('../v2/formats.js');
 await import('../v2/sauvegarde.js');
 const M = globalThis.YoriMesure, S = globalThis.YoriSauvegarde;
 let echecs = 0;

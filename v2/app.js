@@ -2,16 +2,31 @@
   'use strict';
   // Juste après une mise à jour, le navigateur peut servir l'ancienne page avec le nouveau script :
   // on recharge une fois la page à jour plutôt que de démarrer à moitié.
-  if (!document.getElementById('ecran-lecture') || !(window.YORI_DATA || {}).ateliers) {
+  if (!document.getElementById('ecran-lecture') || !(window.YORI_DATA || {}).ateliers || !window.YoriFormats) {
     try {
-      if (!sessionStorage.getItem('yori.maj31')) {
-        sessionStorage.setItem('yori.maj31', '1');
+      if (!sessionStorage.getItem('yori.maj33')) {
+        sessionStorage.setItem('yori.maj33', '1');
         fetch(location.href, { cache: 'reload' }).catch(() => {}).finally(() => location.reload());
       }
     } catch { /* rien */ }
     return;
   }
   const D = window.YORI_DATA;
+  const F = window.YoriFormats;
+
+  // L'adresse ne transporte que la vidéo d'origine (?v=), un cadeau (?cadeau=) et quelques réglages. On se connecte
+  // uniquement en recopiant son code dans l'app : tout le reste est effacé de l'adresse, sans être lu.
+  function nettoyerAdresse() {
+    const q = new URLSearchParams(location.search), gardes = ['v', 'cadeau', 'outils', 'comptes'];
+    const enTrop = [...q.keys()].filter(k => !gardes.includes(k));
+    if (!enTrop.length && !location.hash && !/#$/.test(location.href)) return;
+    enTrop.forEach(k => q.delete(k));
+    const reste = q.toString();
+    try { history.replaceState(null, '', location.pathname + (reste ? '?' + reste : '')); } catch { /* rien */ }
+  }
+  nettoyerAdresse();
+  window.addEventListener('hashchange', nettoyerAdresse);
+
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const STOCKAGE = 'yori.v2';
@@ -42,13 +57,18 @@
   const FLECHE = `<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>`;
   const CRAYON = `<svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg>`;
 
-  const imgSticker = id => `assets/stickers/${id}.webp`;
-  const imgFond = id => `assets/fonds/${id}.webp`;
+  // Un nom de fichier du catalogue : lettres, chiffres et tiret bas, rien d'autre.
+  const nomFichier = id => String(id).replace(/[^a-z0-9_]/g, '');
+  const imgSticker = id => `assets/stickers/${nomFichier(id)}.webp`;
+  const imgFond = id => `assets/fonds/${nomFichier(id)}.webp`;
   const sticker = id => D.stickers.find(s => s.id === id);
   const fond = id => D.fonds.find(f => f.id === id);
   const inspiration = id => D.inspirations.find(c => c.id === id);
-  const imgInspiration = id => `assets/cartes/${id}.svg`;
+  const imgInspiration = id => `assets/cartes/${nomFichier(id)}.svg`;
   const humeur = id => D.humeurs.find(h => h.id === id);
+  // Règle de l'app : tout ce qui vient du journal, de la sauvegarde ou d'un lien passe par « echappe » (un texte,
+  // un identifiant) ou par « nb » (un nombre) avant d'entrer dans du HTML, même si formats.js l'a déjà contrôlé.
+  const nb = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
   const echappe = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ---------- DATES ---------- */
@@ -93,7 +113,7 @@
     return { onboardingFini: false, etape: null, premiereOuverte: false, refuse: false, annee: null, mineure: false, pseudo: '', intention: null, rappel: null, consentHumeur: false };
   }
   let etat;
-  try { etat = Object.assign(etatInitial(), JSON.parse(localStorage.getItem(STOCKAGE)) || {}); }
+  try { etat = Object.assign(etatInitial(), F.etat(JSON.parse(localStorage.getItem(STOCKAGE)))); }
   catch { etat = etatInitial(); }
   etat.profil = Object.assign(profilInitial(), etat.profil || {});
   etat.bonus = Object.assign({ semaine: null, dispo: 0 }, etat.bonus || {});
@@ -120,7 +140,7 @@
     etat.dernierTirage = (etat.dernierTirage || []).filter(t => (t.type === 'fond' ? fondsConnus : stickersConnus).has(t.id));
     etat.pages.forEach(p => {
       if (!fondsConnus.has(p.fond)) p.fond = 'coton';
-      p.stickers = (p.stickers || []).filter(x => x.id.startsWith('washi:') || x.id === 'texte:bloc' || x.id.startsWith('photo:') || x.id.startsWith('perso:') || (x.id.startsWith('carte:') && !!inspiration(x.id.slice(6))) || stickersConnus.has(x.id));
+      p.stickers = (p.stickers || []).filter(x => (x.id.startsWith('washi:') && D.washis.some(w => 'washi:' + w.id === x.id)) || x.id === 'texte:bloc' || x.id.startsWith('photo:') || x.id.startsWith('perso:') || (x.id.startsWith('carte:') && !!inspiration(x.id.slice(6))) || stickersConnus.has(x.id));
     });
   })();
   const sauverIci = () => { try { localStorage.setItem(STOCKAGE, JSON.stringify(etat)); } catch { /* mode privé : on continue sans */ } };
@@ -165,7 +185,8 @@
     } catch (e) { ko(e); }
   });
   basePhotos.catch(() => {});
-  async function enregistrerPhoto(cle, blob) {
+  async function enregistrerPhoto(cle, brut) {
+    const blob = F.photo(brut);
     const db = await basePhotos;
     await new Promise((ok, ko) => {
       const tx = db.transaction('photos', 'readwrite');
@@ -187,7 +208,7 @@
       req.onsuccess = () => {
         const c = req.result;
         if (!c) return;
-        if (utilisees.has(c.key)) photosURL.set(c.key, URL.createObjectURL(c.value));
+        if (utilisees.has(c.key)) photosURL.set(c.key, URL.createObjectURL(F.photo(c.value)));
         else c.delete();
         c.continue();
       };
@@ -294,9 +315,9 @@
   }
 
   const estWashi = id => id.startsWith('washi:');
-  const visuelWashi = id => `<div class="washi w-${id.replace('washi:', '')}"></div>`;
+  const visuelWashi = id => `<div class="washi w-${nomFichier(id.replace('washi:', ''))}"></div>`;
 
-  const oracleHTML = c => `<div class="oracle"><img src="${imgInspiration(c.id)}" alt=""><span${c.nom.length > 13 ? ' class="long"' : ''}>${c.nom}</span></div>`;
+  const oracleHTML = c => !c ? '' : `<div class="oracle"><img src="${imgInspiration(c.id)}" alt=""><span${c.nom.length > 13 ? ' class="long"' : ''}>${c.nom}</span></div>`;
   const nomDe = id => {
     if (estBloc(id)) return 'Bloc de texte';
     if (estWashi(id)) return (D.washis.find(w => 'washi:' + w.id === id) || {}).nom;
@@ -313,9 +334,9 @@
   };
   function reglerBloc(el, s) {
     const pol = D.polices.find(p => p.id === s.p) || D.polices[0], enc = D.encres.find(e => e.id === s.e), pap = PAPIERS_BLOC[s.f] || PAPIERS_BLOC.nu;
-    el.style.setProperty('--bw', s.w || .62);
+    el.style.setProperty('--bw', nb(s.w) || .62);
     const couleur = enc ? enc.couleur : pap.encre;
-    return `<div class="bloc${pap.fond ? ' papier' : ''}${s.a === 'c' ? ' centre' : ''}" style="--bp:${pol.famille};--bf:${pol.taille};--bk:${s.k || 1};${pap.fond ? `background:${pap.fond};` : ''}${couleur ? `color:${couleur}` : ''}">${s.q ? `<div class="bloc-q">${echappe(s.q)}</div>` : ''}<div class="bloc-t${blocEcrit(s) ? '' : ' attente'}">${blocEcrit(s) ? echappe(s.t) : 'Touche pour écrire'}</div></div>`;
+    return `<div class="bloc${pap.fond ? ' papier' : ''}${s.a === 'c' ? ' centre' : ''}" style="--bp:${pol.famille};--bf:${pol.taille};--bk:${nb(s.k) || 1};${pap.fond ? `background:${pap.fond};` : ''}${couleur ? `color:${couleur}` : ''}">${s.q ? `<div class="bloc-q">${echappe(s.q)}</div>` : ''}<div class="bloc-t${blocEcrit(s) ? '' : ' attente'}">${blocEcrit(s) ? echappe(s.t) : 'Touche pour écrire'}</div></div>`;
   }
 
   function rendreSticker(s, editable) {
@@ -330,8 +351,8 @@
     const url = (estPhoto(s.id) || estPerso(s.id)) && photosURL.get(clePhoto(s.id));
     const visuel = estBloc(s.id) ? reglerBloc(el, s)
       : estWashi(s.id) ? visuelWashi(s.id)
-      : estPhoto(s.id) ? `<div class="polaroid">${url ? `<img src="${url}" alt="">` : '<span class="photo-attente"></span>'}</div>`
-      : estPerso(s.id) ? (url ? `<img src="${url}" alt="">` : '<span class="photo-attente"></span>')
+      : estPhoto(s.id) ? `<div class="polaroid">${url ? `<img src="${echappe(url)}" alt="">` : '<span class="photo-attente"></span>'}</div>`
+      : estPerso(s.id) ? (url ? `<img src="${echappe(url)}" alt="">` : '<span class="photo-attente"></span>')
       : estCarte(s.id) ? oracleHTML(inspiration(clePhoto(s.id)))
       : `<img src="${imgSticker(s.id)}" alt=""${editable ? '' : ' loading="lazy" decoding="async"'}>`;
     el.innerHTML = visuel + (editable ? `
@@ -424,8 +445,8 @@
   }
 
   function miniTirage(t) {
-    const estFond = t.type === 'fond';
-    return `<div class="mini${estFond ? ' fond' : ''}" style="--c:${t.rarete === 'commun' ? 'transparent' : RARETES[t.rarete].couleur}">
+    const estFond = t.type === 'fond', r = RARETES[t.rarete] || RARETES.commun;
+    return `<div class="mini${estFond ? ' fond' : ''}" style="--c:${r === RARETES.commun ? 'transparent' : r.couleur}">
       <img src="${estFond ? imgFond(t.id) : imgSticker(t.id)}" alt=""></div>`;
   }
 
@@ -720,7 +741,7 @@
   function carteHTML(t) {
     const info = t.type === 'sticker' ? sticker(t.id) : fond(t.id);
     const r = RARETES[t.rarete];
-    const statut = t.nouveau ? '<div class="statut nouveau">Nouveau</div>' : `<div class="statut">Déjà à toi · +${t.petales} pétales</div>`;
+    const statut = t.nouveau ? '<div class="statut nouveau">Nouveau</div>' : `<div class="statut">Déjà à toi · +${nb(t.petales)} pétales</div>`;
     return `
       <div class="tirage">
         <div class="dos-carte">${FLEUR}<span class="marque">YORI</span></div>
@@ -1122,7 +1143,7 @@
     let mode = null, depart = null;
 
     const stickerDe = uid => edition.page.stickers.find(s => s.uid === uid);
-    const elDe = uid => $(`.p-sticker[data-uid="${uid}"]`, pageEl);
+    const elDe = uid => $(`.p-sticker[data-uid="${CSS.escape(uid)}"]`, pageEl);
     const centre = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 
     function premierPlan(uid) { // passe le sticker au-dessus des autres
@@ -1419,7 +1440,7 @@
       if (!edition || edition.page !== page) return;
       const existante = photoARemplacer && page.stickers.find(x => x.uid === photoARemplacer);
       if (existante) { existante.id = 'photo:' + cle; monterPageEditeur(); modifie(); }
-      else { ajouterSticker('photo:' + cle); const st = page.stickers[page.stickers.length - 1]; st.r = -4; st.s = 1; placerSticker($(`.p-sticker[data-uid="${st.uid}"]`, edition.el), st); modifie(); }
+      else { ajouterSticker('photo:' + cle); const st = page.stickers[page.stickers.length - 1]; st.r = -4; st.s = 1; placerSticker($(`.p-sticker[data-uid="${CSS.escape(st.uid)}"]`, edition.el), st); modifie(); }
       suivre('photo_ajoutee');
     } catch {
       toast('Cette photo n’a pas pu être ajoutée');
@@ -1437,7 +1458,7 @@
         <div class="grille-choix">${possedes.map(s => `<button type="button" data-id="${s.id}" aria-label="${echappe(s.nom)}"><img src="${imgSticker(s.id)}" alt=""></button>`).join('')}</div>`;
     }).join('');
     const persos = `<div class="titre-groupe">Mes souvenirs</div>
-      <div class="grille-choix"><button type="button" class="tuile-creer" id="st-creer">${CISEAUX}<small>Créer</small></button>${[...etat.persos].reverse().map(x => `<button type="button" data-id="perso:${x.cle}" aria-label="${echappe(x.nom)}"><img src="${photosURL.get(x.cle) || ''}" alt=""></button>`).join('')}</div>`;
+      <div class="grille-choix"><button type="button" class="tuile-creer" id="st-creer">${CISEAUX}<small>Créer</small></button>${[...etat.persos].reverse().map(x => `<button type="button" data-id="perso:${echappe(x.cle)}" aria-label="${echappe(x.nom)}"><img src="${echappe(photosURL.get(x.cle) || '')}" alt=""></button>`).join('')}</div>`;
     const mesCartes = D.inspirations.filter(c => etat.inspirations[c.id]);
     const cartes = mesCartes.length ? `<div class="titre-groupe">Cartes d'inspiration</div>
       <div class="grille-choix cartes">${mesCartes.map(c => `<button type="button" data-id="carte:${c.id}" aria-label="${c.nom}"><img src="${imgInspiration(c.id)}" alt=""></button>`).join('')}</div>` : '';
@@ -1510,7 +1531,7 @@
       couche.appendChild(rendreSticker(s, true));
     }
     choisir(null);
-    const elBloc = () => $(`.p-sticker[data-uid="${s.uid}"]`, couche);
+    const elBloc = () => $(`.p-sticker[data-uid="${CSS.escape(s.uid)}"]`, couche);
     const actualiser = () => {
       const avant = elBloc(), h1 = avant.offsetHeight, apres = rendreSticker(s, true);
       avant.replaceWith(apres);
@@ -1694,7 +1715,7 @@
             aller('editeur');
             ajouterSticker(`perso:${cle}`);
             const st = edition.page.stickers[edition.page.stickers.length - 1];
-            if (infos.ratio > 1.3) { st.s = 1.3 / infos.ratio; placerSticker($(`.p-sticker[data-uid="${st.uid}"]`, edition.el), st); modifie(); }
+            if (infos.ratio > 1.3) { st.s = 1.3 / infos.ratio; placerSticker($(`.p-sticker[data-uid="${CSS.escape(st.uid)}"]`, edition.el), st); modifie(); }
             astuceEvenement('sticker');
           } else {
             aller('collection');
@@ -1716,7 +1737,7 @@
     if (mois.length < 2) { if (mois.length) ouvrir(mois[0]); else toast('Écris une première page pour voir ton récap'); return; }
     ouvrirFeuille(`<h3>Mes récaps</h3><p class="discret">Quel mois veux-tu revoir ?</p>
       <div class="modeles">${mois.map(m => { const n = etat.pages.filter(p => remplie(p) && p.date.startsWith(m)).length;
-        return `<button type="button" class="modele" data-mois="${m}"><b style="text-transform:capitalize">${dateDe(m + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</b><small>${n} page${n > 1 ? 's' : ''}</small></button>`; }).join('')}</div>`, el =>
+        return `<button type="button" class="modele" data-mois="${echappe(m)}"><b style="text-transform:capitalize">${dateDe(m + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</b><small>${n} page${n > 1 ? 's' : ''}</small></button>`; }).join('')}</div>`, el =>
       $$('[data-mois]', el).forEach(b => b.addEventListener('click', () => ouvrir(b.dataset.mois))));
   }
   function rendreJournal() {
@@ -1779,7 +1800,7 @@
     const nbS = D.stickers.filter(s => etat.stickers[s.id]).length;
     const nbF = D.fonds.filter(f => etat.fonds[f.id]).length;
     $('#collection-compte').textContent = `${nbS + nbF} / ${D.stickers.length + D.fonds.length} trésors`;
-    $('#collection-petales').innerHTML = `${PETALE}${etat.petales}`;
+    $('#collection-petales').innerHTML = `${PETALE}${nb(etat.petales)}`;
     const zone = $('#collection-contenu');
 
     const caseHTML = (x, type) => {
@@ -1787,7 +1808,7 @@
       return `<button type="button" class="case r-${x.rarete}${n ? '' : ' manque'}" data-id="${x.id}" data-type="${type}" aria-label="${echappe(x.nom)}">
         <img src="${type === 'sticker' ? imgSticker(x.id) : imgFond(x.id)}" alt="" loading="lazy">
         <span class="rond" style="--c:${RARETES[x.rarete].couleur}"></span>
-        ${n > 1 ? `<span class="nb">×${n}</span>` : ''}</button>`;
+        ${n > 1 ? `<span class="nb">×${nb(n)}</span>` : ''}</button>`;
     };
 
     if (onglet === 'stickers') {
@@ -1811,7 +1832,7 @@
     } else if (onglet === 'persos') {
       zone.innerHTML = `<div class="serie">
         <div class="serie-entete"><div><h2 class="titre-2">Mes souvenirs</h2><p class="discret">Un ticket, une fleur, un petit mot, ton chat : prends-le en photo, entoure-le du doigt, il devient un sticker.</p></div></div>
-        <div class="grille-collection persos"><button type="button" class="case tuile-creer" id="co-creer">${CISEAUX}<small>Créer</small></button>${[...etat.persos].reverse().map(x => `<button type="button" class="case case-perso" data-p="${x.cle}" aria-label="${echappe(x.nom)}"><img src="${photosURL.get(x.cle) || ''}" alt=""></button>`).join('')}</div></div>`;
+        <div class="grille-collection persos"><button type="button" class="case tuile-creer" id="co-creer">${CISEAUX}<small>Créer</small></button>${[...etat.persos].reverse().map(x => `<button type="button" class="case case-perso" data-p="${echappe(x.cle)}" aria-label="${echappe(x.nom)}"><img src="${echappe(photosURL.get(x.cle) || '')}" alt=""></button>`).join('')}</div></div>`;
       $('#co-creer', zone).addEventListener('click', () => choisirPourDecoupe('collection'));
       $$('[data-p]', zone).forEach(b => b.addEventListener('click', () => detailPerso(b.dataset.p)));
     } else {
@@ -1835,7 +1856,7 @@
       quand ? `Découvert le ${dateDe(quand).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'Dans ta collection depuis tes débuts',
       pages.length ? `Dans ${pages.length} souvenir${pages.length > 1 ? 's' : ''}` : 'Pas encore sur une page',
     ];
-    if (n > 1) lignes.push(`${n} exemplaires`);
+    if (n > 1) lignes.push(`${nb(n)} exemplaires`);
     return `<p class="discret histoire">${lignes.join(' · ')}</p>
       ${pages.length ? `<div class="titre-groupe" style="text-align:left">Revoir ces moments</div><div class="detail-souvenirs" id="d-souvenirs"></div>` : ''}`;
   }
@@ -1857,7 +1878,7 @@
     const x = etat.persos.find(y => y.cle === cle), id = `perso:${cle}`;
     if (!x) return;
     ouvrirFeuille(`<div class="detail">
-        <div class="grand"><img src="${photosURL.get(cle) || ''}" alt=""></div>
+        <div class="grand"><img src="${echappe(photosURL.get(cle) || '')}" alt=""></div>
         <span class="etiquette" style="--c:var(--terracotta)">Mon souvenir</span>
         <h3 style="margin-top:6px">${echappe(x.nom)}</h3>
         ${histoire('sticker', id, 1).replace('Découvert le', 'Créé le')}
@@ -1891,7 +1912,7 @@
           ${n ? `<button class="bouton terracotta plein" id="d-utiliser" type="button">${type === 'fond' ? 'Mettre en fond de ma page' : 'Coller dans ma page'}</button>
                  ${n > 1 ? '<button class="bouton contour plein" id="d-offrir" type="button">Offrir un exemplaire à une amie</button>' : ''}`
               : `<button class="bouton plein" id="d-echanger" type="button" ${etat.petales < cout ? 'disabled' : ''}>Choisir pour ${cout} pétales</button>
-                 <p class="discret" style="font-size:13px">Tu as ${etat.petales} pétales.</p>`}
+                 <p class="discret" style="font-size:13px">Tu as ${nb(etat.petales)} pétales.</p>`}
         </div></div>`, el => {
       remplirSouvenirs(el, type, id);
       const u = $('#d-utiliser', el);
@@ -2123,7 +2144,7 @@
         }
       } else if (estCarte(s.id)) {
         const c = inspiration(clePhoto(s.id));
-        const im = await chargerImage(imgInspiration(c.id)).catch(() => null);
+        const im = c && await chargerImage(imgInspiration(c.id)).catch(() => null);
         if (im) {
           const w = W * 0.3, h = w * 1.6;
           ctx.shadowColor = 'rgba(40, 25, 15, .3)'; ctx.shadowBlur = W * 0.014; ctx.shadowOffsetY = W * 0.008;
@@ -2352,7 +2373,7 @@
       if (p.humeur) humeurs[p.humeur] = (humeurs[p.humeur] || 0) + 1;
       p.stickers.forEach(s => { if (estCatalogue(s.id)) stickers[s.id] = (stickers[s.id] || 0) + 1; });
     });
-    const top = Object.entries(stickers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
+    const top = Object.entries(stickers).sort((a, b) => b[1] - a[1]).map(([id]) => id).filter(sticker).slice(0, 3);
     const nom = new Date(an, mois, 1).toLocaleDateString('fr-FR', { month: 'long' });
     const racontes = pages.filter(p => texteDe(p)).length;
     return { an, mois, nom, pages, mots, racontes, humeurs, top };
@@ -2395,7 +2416,7 @@
     const fondsTries = Object.entries(fonds).sort((a, b) => b[1] - a[1]).map(([id]) => id).filter(id => fond(id));
     const comptes = {};
     st.pages.forEach(p => p.stickers.forEach(x => { if (estCatalogue(x.id)) comptes[x.id] = (comptes[x.id] || 0) + 1; }));
-    const collage = Object.keys(comptes).sort((a, b) => comptes[b] - comptes[a]).slice(0, 5);
+    const collage = Object.keys(comptes).filter(sticker).sort((a, b) => comptes[b] - comptes[a]).slice(0, 5);
     const totalHumeurs = Object.values(st.humeurs).reduce((a, b) => a + b, 0);
     const POSES = [[50, 46, 34, -6], [22, 30, 24, -14], [78, 28, 24, 12], [24, 74, 22, 9], [76, 72, 22, -10]];
 
@@ -2424,7 +2445,7 @@
           <p class="surtitre">Tes papiers du mois</p>
           <h2 class="rc-titre">Les couleurs de tes pages</h2>
           <div class="rc-papiers">${fondsTries.slice(0, 4).map((id, k) => `<span style="background-image:url(${imgFond(id)});rotate:${[-6, 4, -3, 7][k]}deg;animation-delay:${k * 120}ms"></span>`).join('')}</div>
-          <p class="rc-sous">${fond(fondsTries[0]).nom}, ton papier préféré.</p>
+          <p class="rc-sous">${(fond(fondsTries[0]) || D.fonds[0]).nom}, ton papier préféré.</p>
         </div>`,
     }];
     if (st.top.length) diapos.push({
@@ -2432,7 +2453,7 @@
       html: `<div class="rc-contenu">
           <p class="surtitre">Tes stickers préférés</p>
           <h2 class="rc-titre">Ceux que tu as le plus collés</h2>
-          <div class="rc-podium">${st.top.map((id, k) => `<figure style="animation-delay:${k * 160}ms"><img src="${imgSticker(id)}" alt=""><figcaption><b>${echappe(sticker(id).nom)}</b><span>${comptes[id]} page${comptes[id] > 1 ? 's' : ''}</span></figcaption></figure>`).join('')}</div>
+          <div class="rc-podium">${st.top.map((id, k) => `<figure style="animation-delay:${k * 160}ms"><img src="${imgSticker(id)}" alt=""><figcaption><b>${echappe(sticker(id).nom)}</b><span>${nb(comptes[id])} page${comptes[id] > 1 ? 's' : ''}</span></figcaption></figure>`).join('')}</div>
         </div>`,
     });
     const choisies = troisPages(st.pages.filter(p => remplie(p) && !p.masque)); // pas celles qu'elle a écartées
@@ -2767,8 +2788,13 @@
         z.innerHTML = carte('Pour ne pas perdre ton journal', `Tu es dans ${DANS_APP}`, 'Tes pages sont rangées ici, et nulle part ailleurs. Sauvegarde-les, puis ouvre Yori dans ton navigateur.', 'Sauvegarder mon journal', 'Plus tard');
         brancher(() => feuilleSauvegarde(), () => { p.navigateurVu = true; });
       } },
+      // Une sauvegarde qui attend qu'on se reconnecte ne doit pas passer inaperçue.
+      { id: 'pause', si: sauvegardeEnPause() && p.pauseVue !== aujourdhui(), montrer() {
+        z.innerHTML = carte('Ta sauvegarde est en pause', 'Reconnecte-toi en un instant', 'Tes pages sont bien sur ce téléphone. Donne ton e-mail, recopie le code reçu, et la sauvegarde reprend.', 'Me reconnecter', 'Plus tard');
+        brancher(() => feuilleSauvegarde(), () => { p.pauseVue = aujourdhui(); });
+      } },
       // La sauvegarde se propose dès le lendemain de la première page, puis une seconde fois quand le journal a grandi.
-      { id: 'sauvegarde', si: comptesVisibles() && !serveur.session && ((!p.sauvegardeProposee && (!premierJour || jours >= 2)) || (p.sauvegardeProposee && !p.sauvegardeProposee2 && jours >= 8)), montrer() {
+      { id: 'sauvegarde', si: comptesVisibles() && !serveur.session && !sauvegardeEnPause() && ((!p.sauvegardeProposee && (!premierJour || jours >= 2)) || (p.sauvegardeProposee && !p.sauvegardeProposee2 && jours >= 8)), montrer() {
         z.innerHTML = carte('Pour ne rien perdre', 'Mets ton journal à l\'abri', `Tes pages vivent seulement sur ce téléphone${IOS && !surEcranAccueil() ? ', et l\'iPhone peut les effacer après une semaine sans visite' : ''}. Sauvegarde-les pour les retrouver partout. C'est gratuit.`, 'Sauvegarder mon journal', 'Plus tard');
         brancher(() => feuilleSauvegarde(), () => { if (p.sauvegardeProposee) p.sauvegardeProposee2 = true; p.sauvegardeProposee = true; });
       } },
@@ -2904,7 +2930,7 @@
   function couverture(id) {
     const base = D.couvertures.find(c => c.id === id);
     if (base) return base;
-    const coll = String(id).startsWith('coll:') && D.ateliers[id.slice(5)];
+    const coll = String(id).startsWith('coll:') && collection(id.slice(5)) && D.ateliers[id.slice(5)];
     if (!coll) return D.couvertures[0];
     const miens = D.stickers.filter(s => s.collection === id.slice(5) && etat.stickers[s.id]).sort((a, b) => ORDRE_RARETE[b.rarete] - ORDRE_RARETE[a.rarete]);
     return { id, nom: collection(id.slice(5)).nom, couleurs: coll.couleurs, motif: miens.slice(0, 3).map(s => s.id) };
@@ -2921,7 +2947,7 @@
     return `<div class="carnet-apercu" id="cn-apercu">${couvertureHTML(etat.carnet.couv, 132, nomCarnet())}</div>
       <label class="invisible" for="cn-nom">Le nom de mon journal</label>
       <input class="champ" id="cn-nom" type="text" maxlength="28" placeholder="Mon journal" value="${echappe(etat.carnet.nom)}" autocomplete="off">
-      <div class="couvertures" role="radiogroup" aria-label="Couverture">${miennes.map(id => `<button type="button" role="radio" aria-checked="${etat.carnet.couv === id}" data-couv="${id}" aria-label="${echappe(couverture(id).nom)}">${couvertureHTML(id, 48)}</button>`).join('')}</div>
+      <div class="couvertures" role="radiogroup" aria-label="Couverture">${miennes.map(id => `<button type="button" role="radio" aria-checked="${etat.carnet.couv === id}" data-couv="${echappe(id)}" aria-label="${echappe(couverture(id).nom)}">${couvertureHTML(id, 48)}</button>`).join('')}</div>
       <p class="discret cn-venir">D'autres couvertures se gagnent avec tes premiers souvenirs et tes collections.</p>`;
   }
   function brancherCarnet(el) {
@@ -2984,7 +3010,7 @@
     z.innerHTML = `<div class="carte projet-carte">
         <div class="pj-entete"><div><p class="surtitre">Mes premiers souvenirs</p><h2 class="titre-2">Trois pages pour commencer</h2></div><span class="serie-compte">${faites.length} / ${total}</span></div>
         <ol class="pj-etapes">${D.premiersSouvenirs.map(e => { const p = etat.projet.etapes[e.id] && pageDu(etat.projet.etapes[e.id]);
-          return `<li class="${etat.projet.etapes[e.id] ? 'faite' : e === suite ? 'suite' : ''}"><div class="pj-vignette" data-v="${p ? p.date : ''}"></div><small>${e.nom}</small></li>`; }).join('')}</ol>
+          return `<li class="${etat.projet.etapes[e.id] ? 'faite' : e === suite ? 'suite' : ''}"><div class="pj-vignette" data-v="${echappe(p ? p.date : '')}"></div><small>${e.nom}</small></li>`; }).join('')}</ol>
         ${prise ? `<p class="discret pj-suite">La prochaine : « ${suite.nom} ». Une page neuve t'attend demain, ou un autre jour.</p>`
           : `<button class="bouton terracotta petit" id="pj-suite" type="button">${suite.nom}</button>`}
         <p class="discret pj-note">À la fin, une couverture et trois stickers. Pas de date limite.</p>
@@ -3142,9 +3168,9 @@
   (() => {
     const code = new URLSearchParams(location.search).get('cadeau');
     if (!code) return;
-    const c = depuisCode(code);
+    const c = code.length <= 600 ? F.cadeau(depuisCode(code)) : null;
     try { history.replaceState(null, '', location.pathname); } catch { /* rien */ }
-    if (!c || !c.n) return;
+    if (!c) return;
     const existe = c.t === 's' ? sticker(c.i) : fond(c.i);
     if (!existe) return;
     if (etat.cadeauxRecus.includes(c.n)) { etat.cadeauEnAttente = null; setTimeout(() => toast('Cette enveloppe est déjà dans ta collection'), 800); return; }
@@ -3415,7 +3441,7 @@
     if (/email/.test(t) && /invalid|valid/.test(t)) return 'Vérifie ton adresse e-mail.';
     return 'Ça n’a pas marché cette fois. Réessaie dans un instant.';
   }
-  const connexionEnAttente = stockageJSON('yori.connexion'); // { email, humeurs, quand } entre la demande et le code
+  try { localStorage.removeItem('yori.connexion'); } catch { /* rien */ } // ne sert plus : le code se recopie dans l'app, nulle part ailleurs
 
   // Étape 1 : l'adresse e-mail.
   function feuilleSauvegarde(opts = {}) {
@@ -3444,8 +3470,7 @@
         const humeurs = !!($('#sv-humeurs', el) && $('#sv-humeurs', el).checked);
         btn.disabled = true; btn.textContent = 'Un instant…';
         try {
-          await serveur.demanderCode(email, location.origin + location.pathname);
-          connexionEnAttente.ecrire({ email, humeurs, quand: Date.now() });
+          await serveur.demanderCode(email);
           feuilleCode(email, humeurs);
         } catch (err) {
           btn.disabled = false; btn.textContent = 'Recevoir mon code';
@@ -3481,7 +3506,7 @@
       $('#sv-autre', el).addEventListener('click', () => feuilleSauvegarde({ email }));
       $('#sv-renvoyer', el).addEventListener('click', async e => {
         e.target.disabled = true;
-        try { await serveur.demanderCode(email, location.origin + location.pathname); toast('Un nouveau code est parti'); }
+        try { await serveur.demanderCode(email); toast('Un nouveau code est parti'); }
         catch (err) { toast(messageServeur(err)); }
         setTimeout(() => { e.target.disabled = false; }, 60000); // le serveur n'envoie qu'un e-mail par minute à la même adresse
       });
@@ -3489,7 +3514,6 @@
   }
   // Connectée : on enregistre les accords, puis on rapproche le téléphone et le serveur.
   async function apresConnexion(humeurs) {
-    connexionEnAttente.effacer();
     ouvrirFeuille(`<div class="detail sv"><h3>Un instant…</h3><p class="discret">On met ton journal en lieu sûr.</p></div>`);
     const pagesAvant = etat.pages.length;
     try {
@@ -3694,18 +3718,10 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
-  // Au démarrage : retour d'un lien de connexion, puis première sauvegarde et reprises automatiques.
+  // Au démarrage : première sauvegarde et reprises automatiques.
   function demarrerSauvegarde() {
     if (!sauvegarde) return;
-    if (/(^#|&)(access_token|error|error_code)=/.test(location.hash)) {
-      const fragment = location.hash;
-      try { history.replaceState(null, '', location.pathname + location.search); } catch { /* rien */ }
-      const attente = connexionEnAttente.lire();
-      serveur.reprendreDepuisAdresse(fragment)
-        .then(s => { if (s) apresConnexion(!!(attente && attente.humeurs)); })
-        .catch(() => ouvrirFeuille(`<div class="detail sv"><h3>Ce lien ne marche plus</h3><p class="discret">Il a expiré ou a déjà servi. Demande un nouveau code, c'est l'affaire d'un instant.</p>
-            <button class="bouton terracotta plein" id="sv-ok" type="button">Recevoir un code</button></div>`, el => $('#sv-ok', el).addEventListener('click', () => feuilleSauvegarde({ email: attente && attente.email }))));
-    } else if (serveur.session) planifierSauvegarde(1500);
+    if (serveur.session) planifierSauvegarde(1500);
     window.addEventListener('online', () => planifierSauvegarde(1000));
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && Date.now() - (sauvegarde.dernier || 0) > 60000) planifierSauvegarde(800);
@@ -3724,7 +3740,7 @@
       <div class="carte moi-chiffres">
         <div><b>${etat.pages.filter(remplie).length}</b><span>page${etat.pages.filter(remplie).length > 1 ? 's' : ''}</span></div>
         <div><b>${nbTresors}</b><span>trésors</span></div>
-        <div><b>${etat.petales}</b><span>pétales</span></div>
+        <div><b>${nb(etat.petales)}</b><span>pétales</span></div>
       </div>
       ${carteSauvegarde()}
       <button class="carte carte-recap" id="moi-recap" type="button">
@@ -3735,7 +3751,7 @@
         <div class="lc-entete"><div><p class="surtitre">Lettres au futur</p><h2 class="titre-2">${etat.lettres.length ? 'Mes lettres' : 'Écrire à moi plus tard'}</h2></div>
           <button class="bouton petit" id="moi-lettre" type="button">Écrire</button></div>
         ${etat.lettres.length ? `<ul class="lc-liste">${[...etat.lettres].reverse().map(l => `<li>${l.ouverte
-            ? `<button type="button" class="lc-lettre" data-l="${l.id}"><b>Écrite le ${dateComplete(l.ecrite)}</b><span>Ouverte · la relire</span></button>`
+            ? `<button type="button" class="lc-lettre" data-l="${echappe(l.id)}"><b>Écrite le ${dateComplete(l.ecrite)}</b><span>Ouverte · la relire</span></button>`
             : `<div class="lc-lettre en-route"><b>Écrite le ${dateComplete(l.ecrite)}</b><span>${l.arrive <= aujourdhui() ? 'Arrivée : elle t’attend sur l’accueil' : `En route · arrive le ${dateComplete(l.arrive)}`}</span></div>`}</li>`).join('')}</ul>`
           : '<p class="discret">Une lettre scellée, qui arrive dans une semaine, un mois, six mois ou un an.</p>'}
       </div>

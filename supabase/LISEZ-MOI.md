@@ -120,6 +120,7 @@ puis sur l'accueil après deux jours d'écriture.
 
 La connexion se fait sans mot de passe : l'utilisatrice donne son e-mail et reçoit un code à
 6 chiffres, valable 30 minutes, dans un e-mail en français envoyé par `Yori <hello@getyori.app>`.
+Ce code se recopie dans l'app : c'est la seule façon de se connecter.
 
 Reste à faire : compléter la page de confidentialité (`v2/confidentialite.html`) avec le nom, le
 statut et l'adresse de qui édite Yori, et la faire relire.

@@ -9,6 +9,7 @@
 // Authentication > Sign In / Providers > « Allow anonymous sign-ins ». À désactiver juste après.
 import { readFileSync } from 'node:fs';
 await import('../v2/serveur.js');
+await import('../v2/formats.js');
 await import('../v2/sauvegarde.js');
 const { creer } = globalThis.YoriServeur;
 const S = globalThis.YoriSauvegarde;
@@ -33,8 +34,9 @@ const png = n => new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAA
 
 function telephone(session) {
   const t = { etat: etatInitial(), meta: null, photos: new Map(), avance: 0, occupes: new Set(), coupe: false };
-  t.serveur = creer({ url, cle, stockage: memoire(), aller: (...a) => (t.coupe ? Promise.reject(new TypeError('fetch failed')) : fetch(...a)) });
-  t.serveur.adopter(session);
+  const stockage = memoire();
+  stockage.ecrire(globalThis.YoriServeur.sessionDepuis(session));
+  t.serveur = creer({ url, cle, stockage, aller: (...a) => (t.coupe ? Promise.reject(new TypeError('fetch failed')) : fetch(...a)) });
   const maintenant = () => Date.now() + t.avance;
   t.sauvegarde = S.creer({
     serveur: t.serveur, maintenant,
@@ -203,7 +205,6 @@ try {
   titre('Se déconnecter puis revenir');
   const pagesAvant = deux.etat.pages.length;
   deux.meta = null; // déconnexion : le journal reste sur le téléphone, on oublie ce que l'on savait du serveur
-  deux.serveur.adopter(jeton);
   await deux.sauvegarde.ouvrir(); await un.sync();
   b = await deux.sync();
   noter(!b.erreur && deux.etat.pages.length >= pagesAvant && b.misDeCote.length === 0 && (deux.etat.copies || []).length === 0, 'les pages identiques ne sont ni doublées ni mises de côté', JSON.stringify(b));

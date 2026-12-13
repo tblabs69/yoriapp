@@ -7,9 +7,11 @@
 //  - on n'envoie un élément que si le serveur a encore la version que l'on connaît ;
 //  - si une page a changé des deux côtés, on garde les deux : celle du téléphone reste en place,
 //    celle du serveur est « mise de côté » et l'utilisatrice est prévenue.
-// Le même fichier sert dans l'app et dans les tests (Node).
+// Ce qui revient du serveur est d'abord remis en forme (formats.js), comme n'importe quelle donnée venue d'ailleurs.
+// Le même fichier sert dans l'app et dans les tests (Node) ; formats.js doit être chargé avant.
 (function (racine) {
   'use strict';
+  const F = racine.YoriFormats;
 
   const ACCORD = 'sauvegarde-v1'; // version du texte accepté en créant la sauvegarde
 
@@ -129,7 +131,9 @@
       etat.copies.push({ cle: `${ref}.${t.toString(36)}${Math.random().toString(36).slice(2, 5)}`, de, ref: String(ref), le: new Date(t).toISOString().slice(0, 10), contenu: copie(contenu) });
       copies++;
     };
-    for (const c of changements) {
+    for (const change of changements) {
+      const c = change.contenu ? { ...change, contenu: F.element(change.genre, change.cle, change.contenu) } : change;
+      if (change.contenu && !c.contenu) { refuses.push(c.k); continue; }
       const L = locaux.get(c.k) || null;
       if (occupes.has(c.k) || (L ? L.h : null) !== (c.attendu || null)) { refuses.push(c.k); continue; }
       if (c.action === 'mettre-de-cote') { mettreDeCote(c.genre, c.cle, c.contenu); continue; }
@@ -186,7 +190,7 @@
     async function passe(bilan) {
       const m = meta();
       const humeurs = !!m.humeurs;
-      const index = new Map((await dep.serveur.lireIndex()).map(l => [cleDe(l.genre, l.cle), l]));
+      const index = new Map((await dep.serveur.lireIndex()).filter(l => F.cleValide(l.genre, l.cle)).map(l => [cleDe(l.genre, l.cle), l]));
       const etat = dep.lireEtat();
       const locaux = elementsDe(etat, humeurs);
       const cles = new Set([...locaux.keys(), ...index.keys(), ...Object.keys(m.elements)]);
@@ -235,19 +239,24 @@
         else if (d.quoi === 'comparer') {
           const R = contenus.get(k);
           if (!R || R.supprime || !R.contenu) continue; // a changé entre-temps : la prochaine passe s'en occupe
-          const hR = empreinte(R.contenu);
+          const contenu = F.element(genre, cle, R.contenu);
+          if (!contenu) { if (L) aEnvoyer.push({ k, genre, cle, version: R.version, contenu: L.contenu, h: L.h }); continue; } // illisible : ce qui est ici l'emporte
+          // « hR » est l'empreinte de ce que le serveur a vraiment : si on a dû le remettre en forme,
+          // la passe suivante verra une différence et lui renverra la version propre.
+          const hR = empreinte(R.contenu), hC = empreinte(contenu);
+          if (hC !== hR) bilan.reste++;
           const iciChange = M ? (M.s ? !!L : (!L || L.h !== M.h)) : !!L;
-          if (L && L.h === hR) { m.elements[k] = { v: R.version, h: hR }; continue; }               // identiques
+          if (L && L.h === hC) { m.elements[k] = { v: R.version, h: hR }; continue; }               // identiques
           if (!iciChange || !L) {                                                                    // seul le serveur a changé (ou effacé ici, modifié là-bas)
-            changements.push({ k, genre, cle, action: 'recevoir', contenu: R.contenu, attendu: L ? L.h : null, version: R.version, h: hR });
+            changements.push({ k, genre, cle, action: 'recevoir', contenu, attendu: L ? L.h : null, version: R.version, h: hR });
           } else if (genre === 'etat') {                                                             // collection changée des deux côtés : on réunit
-            const fusion = fusionnerEtat(L.contenu, R.contenu);
+            const fusion = fusionnerEtat(L.contenu, contenu);
             changements.push({ k, genre, cle, action: 'recevoir', contenu: fusion, attendu: L.h, version: R.version, h: null, fusion: true });
             aEnvoyer.push({ k, genre, cle, version: R.version, contenu: null, h: null, apresChangement: true, relire: true });
           } else if (genre === 'copie') {
-            changements.push({ k, genre, cle, action: 'recevoir', contenu: R.contenu, attendu: L.h, version: R.version, h: hR });
+            changements.push({ k, genre, cle, action: 'recevoir', contenu, attendu: L.h, version: R.version, h: hR });
           } else {                                                                                   // page ou lettre changée des deux côtés : on garde les deux
-            changements.push({ k, genre, cle, action: 'mettre-de-cote', contenu: R.contenu, attendu: L.h, version: R.version });
+            changements.push({ k, genre, cle, action: 'mettre-de-cote', contenu, attendu: L.h, version: R.version });
             aEnvoyer.push({ k, genre, cle, version: R.version, contenu: L.contenu, h: L.h, apresChangement: true });
           }
         }

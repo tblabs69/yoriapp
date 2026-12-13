@@ -15,9 +15,23 @@
     }
   }
 
+  // Ce que l'on garde d'une connexion. « par » dit comment elle a été obtenue : il n'y a qu'une façon,
+  // le code recopié dans l'app. Une session sans cette marque n'est jamais reprise.
+  const sessionDepuis = j => ({
+    jeton: j.access_token,
+    suite: j.refresh_token,
+    expire: j.expires_at ? j.expires_at * 1000 : Date.now() + (j.expires_in || 3600) * 1000,
+    id: j.user.id,
+    email: j.user.email || '',
+    par: 'code',
+  });
+  const sessionSure = s => !!s && s.par === 'code' && typeof s.jeton === 'string' && typeof s.suite === 'string'
+    && typeof s.expire === 'number' && /^[0-9a-f-]{36}$/.test(s.id) && typeof s.email === 'string';
+
   function creer({ url, cle, stockage, aller = (...a) => fetch(...a), verrou }) {
-    let session = null;
+    let session = null, ancienne = null;
     try { session = stockage.lire(); } catch { session = null; }
+    if (session && !sessionSure(session)) { ancienne = session; session = null; try { stockage.effacer(); } catch { /* rien */ } }
     const ecouteurs = new Set();
     const prevenir = () => ecouteurs.forEach(f => { try { f(session); } catch { /* rien */ } });
     const garder = s => { session = s; try { if (s) stockage.ecrire(s); else stockage.effacer(); } catch { /* rien */ } prevenir(); };
@@ -48,42 +62,25 @@
     }
 
     /* ---------- CONNEXION ---------- */
-    const sessionDepuis = j => ({
-      jeton: j.access_token,
-      suite: j.refresh_token,
-      expire: j.expires_at ? j.expires_at * 1000 : Date.now() + (j.expires_in || 3600) * 1000,
-      id: j.user.id,
-      email: j.user.email || '',
-    });
+    // Une session d'avant le code obligatoire est rendue au serveur : il faudra se reconnecter une fois.
+    if (ancienne && typeof ancienne.jeton === 'string') requete('/auth/v1/logout?scope=local', { methode: 'POST', jeton: ancienne.jeton }).catch(() => {});
 
-    // Envoie le code (ou le lien) de connexion. La réponse est la même que l'adresse soit connue ou non.
-    async function demanderCode(email, retour) {
-      const q = retour ? `?redirect_to=${encodeURIComponent(retour)}` : '';
-      await requete(`/auth/v1/otp${q}`, { methode: 'POST', corps: { email, create_user: true } });
+    // Envoie le code de connexion. La réponse est la même que l'adresse soit connue ou non.
+    async function demanderCode(email) {
+      await requete('/auth/v1/otp', { methode: 'POST', corps: { email, create_user: true } });
     }
     async function validerCode(email, code) {
       const j = await requete('/auth/v1/verify', { methode: 'POST', corps: { type: 'email', email, token: String(code).replace(/\s+/g, '') } });
       garder(sessionDepuis(j));
       return session;
     }
-    // Retour d'un lien de connexion reçu par e-mail : les jetons arrivent dans l'adresse de la page.
-    async function reprendreDepuisAdresse(fragment) {
-      const p = new URLSearchParams(String(fragment || '').replace(/^#/, ''));
-      if (p.get('error') || p.get('error_code')) throw new ErreurServeur('refus', p.get('error_description') || p.get('error'), 400, p.get('error_code') || '');
-      const jeton = p.get('access_token'), suite = p.get('refresh_token');
-      if (!jeton || !suite) return null;
-      const u = await requete('/auth/v1/user', { jeton });
-      garder({ jeton, suite, expire: Date.now() + Number(p.get('expires_in') || 3600) * 1000, id: u.id, email: u.email || '' });
-      return session;
-    }
-    function adopter(j) { garder(sessionDepuis(j)); return session; } // pour les tests
 
     let renouvellement = null;
     async function renouveler() {
       if (renouvellement) return renouvellement;
       const faire = async () => {
         // Un autre onglet a peut-être déjà renouvelé la session : on relit avant d'agir.
-        try { const s = stockage.lire(); if (s && session && s.id === session.id && s.expire > session.expire) { session = s; if (s.expire - Date.now() > 60000) return s; } } catch { /* rien */ }
+        try { const s = stockage.lire(); if (sessionSure(s) && session && s.id === session.id && s.expire > session.expire) { session = s; if (s.expire - Date.now() > 60000) return s; } } catch { /* rien */ }
         if (!session) throw new ErreurServeur('session', 'pas de session');
         try {
           const j = await requete('/auth/v1/token?grant_type=refresh_token', { methode: 'POST', corps: { refresh_token: session.suite } });
@@ -223,7 +220,7 @@
     return {
       get session() { return session ? { id: session.id, email: session.email } : null; },
       ecouter(f) { ecouteurs.add(f); return () => ecouteurs.delete(f); },
-      demanderCode, validerCode, reprendreDepuisAdresse, adopter, deconnecter,
+      demanderCode, validerCode, deconnecter,
       lireCompte, ecrireCompte,
       lireIndex, lireContenus, pousser,
       envoyerPhoto, telechargerPhoto, listerPhotos, effacerPhotos,
@@ -232,5 +229,5 @@
     };
   }
 
-  racine.YoriServeur = { creer, ErreurServeur };
+  racine.YoriServeur = { creer, ErreurServeur, sessionDepuis };
 })(typeof window !== 'undefined' ? window : globalThis);

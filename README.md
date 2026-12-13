@@ -11,6 +11,7 @@ L'app s'utilise dans le navigateur, sur téléphone comme sur ordinateur : https
   - `app.js` : les écrans et la logique de l'app.
   - `serveur.js` : le lien avec le serveur (connexion par code reçu par e-mail, journal, photos).
   - `sauvegarde.js` : la sauvegarde du journal et son rapprochement entre deux appareils.
+  - `formats.js` : la forme attendue de chaque chose du journal, contrôlée à chaque entrée (téléphone, sauvegarde, cadeau).
   - `data.js` : les visuels, les modèles de pages, les couvertures et ce que chaque collection permet de créer.
   - `mesure.js` : des compteurs anonymes pour savoir si l'on revient, sans savoir qui.
   - `confidentialite.html` : la page « Tes données, en clair ».
@@ -33,5 +34,9 @@ L'app s'utilise dans le navigateur, sur téléphone comme sur ordinateur : https
     node outils/tester-session.mjs         tenue de la connexion dans la durée
 
     node outils/tester-mesure.mjs          compteurs anonymes et nouveautés du carnet (sans serveur)
+    node outils/tester-formats.mjs         un journal normal ressort identique des contrôles (sans serveur)
+
+Règle d'affichage : toute valeur du journal passe par `echappe` ou `nb` avant d'entrer dans du HTML. Un nouveau
+champ du journal s'ajoute aussi dans `formats.js`.
 
 Les tests des comptes, de la sauvegarde et de la session créent des comptes de test puis les suppriment ; voir `supabase/LISEZ-MOI.md`.

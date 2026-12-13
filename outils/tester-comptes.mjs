@@ -18,14 +18,15 @@ const [, url, cle] = m;
 
 const memoire = () => { let s = null; return { lire: () => s, ecrire: v => { s = v; }, effacer: () => { s = null; } }; };
 async function compteDeTest() {
-  const serveur = creer({ url, cle, stockage: memoire() });
+  const stockage = memoire();
   let j;
-  try { j = await serveur.requete('/auth/v1/signup', { methode: 'POST', corps: {} }); }
+  try { j = await creer({ url, cle, stockage }).requete('/auth/v1/signup', { methode: 'POST', corps: {} }); }
   catch (e) {
     console.error(`Impossible de créer un compte de test (${e.message}).\nActive « Allow anonymous sign-ins » dans Supabase le temps du test.`);
     process.exit(2);
   }
-  serveur.adopter(j);
+  stockage.ecrire(globalThis.YoriServeur.sessionDepuis(j));
+  const serveur = creer({ url, cle, stockage });
   return { serveur, jeton: j.access_token, id: j.user.id };
 }
 
