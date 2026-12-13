@@ -1,0 +1,9 @@
+# Les protections envoyées avec chaque page de getyori.app (Netlify lit ce fichier au dépôt).
+# Nouveau service extérieur (image, police, vidéo, serveur) ? Il faut l'ajouter ici, sinon le navigateur le bloque.
+# Ne pas ajouter Cross-Origin-Opener-Policy : l'arrivée d'un journal depuis l'ancienne adresse en a besoin.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self'; connect-src 'self' https://evjrfgwwmbmaszwdsong.supabase.co; manifest-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), browsing-topics=()
