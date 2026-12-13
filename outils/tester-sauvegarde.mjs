@@ -69,6 +69,9 @@ try {
   un.etat.stickers.amanite = 2; un.etat.petales = 30; un.etat.derniereEnveloppe = '2026-12-11';
   un.etat.persos.push({ cle: 'persoaaa01', nom: 'Mon chat', date: '2026-12-11' });
   un.photos.set('photoaaa01', png(1)); un.photos.set('persoaaa01', png(2));
+  un.etat.pages.push(page('2026-01-01', 'Déjà là avant de se connecter'));
+  noter(!un.sauvegarde.acceptee && await un.sync() === null && !(await un.serveur.lireIndex()).length, 'se connecter ne suffit pas : rien ne part avant d’avoir dit à qui est le journal');
+  un.etat.pages.pop();
   const ouverture = await un.sauvegarde.ouvrir({ humeurs: false });
   noter(!ouverture.dejaUnCompte && ouverture.humeurs === false, 'le compte est créé, sans accord pour les humeurs');
   let b = await un.sync();
@@ -208,6 +211,18 @@ try {
   await deux.sauvegarde.ouvrir(); await un.sync();
   b = await deux.sync();
   noter(!b.erreur && deux.etat.pages.length >= pagesAvant && b.misDeCote.length === 0 && (deux.etat.copies || []).length === 0, 'les pages identiques ne sont ni doublées ni mises de côté', JSON.stringify(b));
+
+  titre('Réunir un journal venu de l’ancienne adresse');
+  const ici = etatInitial(), venu = etatInitial();
+  ici.pages.push(page('2026-02-01', 'Ici seulement'), page('2026-02-02', 'Version d’ici'), page('2026-02-03', 'Pareille'));
+  venu.pages.push(page('2026-02-02', 'Version venue', { humeur: 'super' }), page('2026-02-03', 'Pareille'), page('2026-02-04', 'Venue seulement', { humeur: 'bof' }));
+  venu.stickers.amanite = 2; venu.profil.pseudo = 'Lou'; ici.petales = 5; venu.petales = 3;
+  const reunir = () => S.appliquerAuJournal(ici, S.changementsPourReunir(ici, venu), { humeurs: true });
+  const premier = reunir(), second = reunir();
+  noter(!premier.refuses.length && ici.pages.length === 4 && ici.pages.find(p => p.date === '2026-02-04').humeur === 'bof', 'les pages s’ajoutent, avec leurs humeurs');
+  noter(ici.pages.find(p => p.date === '2026-02-02').texte === 'Version d’ici' && ici.copies.length === 1 && ici.copies[0].contenu.texte === 'Version venue', 'une page écrite des deux côtés est gardée en deux versions');
+  noter(ici.stickers.amanite === 2 && ici.petales === 5 && ici.profil.pseudo === 'Lou', 'la collection se réunit');
+  noter(!second.copies && ici.copies.length === 1 && ici.pages.length === 4, 'recommencer ne double rien');
 } catch (e) {
   echecs++;
   console.log('ÉCHEC  le test s’est arrêté : ' + (e.stack || e.message));

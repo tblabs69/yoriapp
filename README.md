@@ -12,12 +12,22 @@ L'app s'utilise dans le navigateur, sur téléphone comme sur ordinateur : https
   - `serveur.js` : le lien avec le serveur (connexion par code reçu par e-mail, journal, photos).
   - `sauvegarde.js` : la sauvegarde du journal et son rapprochement entre deux appareils.
   - `formats.js` : la forme attendue de chaque chose du journal, contrôlée à chaque entrée (téléphone, sauvegarde, cadeau).
+  - `demenagement.js` : le passage d'un journal de l'ancienne adresse (GitHub) à getyori.app, sans serveur ni compte.
   - `data.js` : les visuels, les modèles de pages, les couvertures et ce que chaque collection permet de créer.
   - `mesure.js` : des compteurs anonymes pour savoir si l'on revient, sans savoir qui.
   - `confidentialite.html` : la page « Tes données, en clair ».
 - `supabase/` : les scripts de la base de données, et un mode d'emploi (`LISEZ-MOI.md`).
 - `outils/` : les tests qui vérifient les règles d'accès et la sauvegarde, contre le vrai serveur.
 - Le site vitrine (getyori.app) vit sur la branche `site/getyori`, dossier `site/`.
+
+## Une seule adresse
+
+L'app vit à https://getyori.app/app/. Sa copie sur GitHub Pages ne sert plus qu'à accompagner les journaux commencés
+là-bas : sans journal on est envoyé à la nouvelle adresse, avec un journal l'app propose de l'emporter (rien ne s'efface
+sans qu'on le demande). Elle doit rester en ligne tant que des journaux peuvent s'y trouver. Pour essayer l'app sur
+GitHub sans être envoyé ailleurs : l'ouvrir une fois avec `?outils=1`.
+
+Netlify et GitHub doivent servir la même version. Déposer Netlify d'abord, puis pousser `main`.
 
 ## Principes
 

@@ -1,11 +1,16 @@
 (() => {
   'use strict';
+  // Un journal intime ne s'affiche jamais à l'intérieur d'une autre page.
+  if (window.top !== window.self) {
+    document.body.innerHTML = '<p style="padding:24px;text-align:center"><a href="https://getyori.app/app/" target="_blank" rel="noopener">Ouvrir Yori</a></p>';
+    return;
+  }
   // Juste après une mise à jour, le navigateur peut servir l'ancienne page avec le nouveau script :
   // on recharge une fois la page à jour plutôt que de démarrer à moitié.
-  if (!document.getElementById('ecran-lecture') || !(window.YORI_DATA || {}).ateliers || !window.YoriFormats) {
+  if (!document.getElementById('ecran-lecture') || !(window.YORI_DATA || {}).ateliers || !window.YoriFormats || !window.YoriDemenagement) {
     try {
-      if (!sessionStorage.getItem('yori.maj33')) {
-        sessionStorage.setItem('yori.maj33', '1');
+      if (!sessionStorage.getItem('yori.maj34')) {
+        sessionStorage.setItem('yori.maj34', '1');
         fetch(location.href, { cache: 'reload' }).catch(() => {}).finally(() => location.reload());
       }
     } catch { /* rien */ }
@@ -13,6 +18,12 @@
   }
   const D = window.YORI_DATA;
   const F = window.YoriFormats;
+
+  // Yori n'a plus qu'une adresse. À l'ancienne (GitHub), on accompagne le journal vers la nouvelle (voir demenagement.js).
+  const DEM = window.YoriDemenagement;
+  const ANCIENNE_ADRESSE = location.origin === DEM.ANCIENNE;
+  const ADRESSE_APP = ANCIENNE_ADRESSE ? DEM.APP : location.origin + location.pathname; // celle des liens que l'on partage
+  const ARRIVEE = !ANCIENNE_ADRESSE && new URLSearchParams(location.search).get('arrivee') === '1';
 
   // L'adresse ne transporte que la vidéo d'origine (?v=), un cadeau (?cadeau=) et quelques réglages. On se connecte
   // uniquement en recopiant son code dans l'app : tout le reste est effacé de l'adresse, sans être lu.
@@ -2709,11 +2720,11 @@
     try { if (!/Firefox/.test(APPAREIL) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch { /* rien */ }
   }
 
-  function lienYori() { // l'adresse à rouvrir ailleurs, avec le cadeau et la vidéo d'origine s'il y en a
-    const p = new URLSearchParams();
+  function lienYori(plus = {}) { // l'adresse à rouvrir ailleurs, avec le cadeau et la vidéo d'origine s'il y en a
+    const p = new URLSearchParams(plus);
     if (etat.profil.video) p.set('v', etat.profil.video);
     if (etat.cadeauEnAttente) p.set('cadeau', versCode(etat.cadeauEnAttente));
-    return `${location.origin}${location.pathname}${p.size || [...p].length ? `?${p}` : ''}`;
+    return `${ADRESSE_APP}${p.size || [...p].length ? `?${p}` : ''}`;
   }
   function feuilleAutreNavigateur() {
     const nav = IOS ? 'Safari' : 'ton navigateur';
@@ -2732,6 +2743,7 @@
 
   // Poser Yori sur l'écran d'accueil. Sur iPhone, l'icône ouvre un journal à part : il faut d'abord la sauvegarde.
   async function feuilleInstaller() {
+    if (ANCIENNE_ADRESSE) { feuilleDemenager(); return; } // pas la peine d'installer l'ancienne adresse
     if (DANS_APP) { feuilleAutreNavigateur(); return; }
     if (invitationInstaller) {
       const i = invitationInstaller; invitationInstaller = null;
@@ -2775,6 +2787,17 @@
       const x = etat.copies[etat.copies.length - 1];
       z.innerHTML = carte('Rien n\'est perdu', 'Deux versions d\'une même page', `${x.de === 'lettre' ? 'Une lettre' : `Ta page du ${dateLongue(x.ref)}`} a été modifiée sur deux appareils. Yori a gardé les deux.`, 'Voir l\'autre version');
       brancher(feuilleCopies);
+      return;
+    }
+    // Connectée, mais on ne sait pas encore à qui est le journal de ce téléphone.
+    if (sauvegardeAConfirmer()) {
+      z.innerHTML = carte('Avant de sauvegarder', 'Une petite question', 'Dis-nous si le journal de ce téléphone est bien le tien. Rien ne part avant ta réponse.', 'Répondre');
+      brancher(() => feuilleEstCeLeTien());
+      return;
+    }
+    if (ANCIENNE_ADRESSE) {
+      z.innerHTML = carte('Nouvelle adresse', 'Yori a déménagé', 'Emporte ton journal sur getyori.app : tes pages, tes photos, ta collection et tes lettres te suivent.', 'Emporter mon journal');
+      brancher(feuilleDemenager);
       return;
     }
     if (enRetour()) { z.innerHTML = ''; return; } // au retour, une seule chose à la fois
@@ -3051,7 +3074,7 @@
     const auj = aujourdhui(), avant = etat.profil.visite;
     jourVisite = auj;
     if (avant && avant < auj && ageDe(avant) >= 7 && etat.pages.some(remplie)) etat.profil.retour = auj;
-    if (mesure) mesure.ouvrir({ connue: !avant && (etat.pages.length > 0 || !!etat.derniereEnveloppe) });
+    if (mesure) mesure.ouvrir({ connue: ARRIVEE || !avant && (etat.pages.length > 0 || !!etat.derniereEnveloppe) });
     if (avant !== auj) { etat.profil.visite = auj; sauver(); }
   }
   const pageFaiteAujourdhui = () => { const p = pageDu(aujourdhui()); return !!p && creee(p); };
@@ -3151,7 +3174,7 @@
     etat[cle][id]--;
     sauver();
     const code = versCode({ t: type === 'sticker' ? 's' : 'f', i: id, d: (etat.profil.pseudo || '').slice(0, 20), n: Math.random().toString(36).slice(2, 10) });
-    const url = `${location.origin}${location.pathname}?cadeau=${code}`;
+    const url = `${ADRESSE_APP}?cadeau=${code}`;
     const texte = 'Une petite enveloppe pour toi sur Yori';
     fermerFeuille();
     rendreCollection();
@@ -3371,6 +3394,10 @@
   // Une sauvegarde existait sur ce téléphone, mais la session a expiré : il faut se reconnecter.
   const sauvegardeEnPause = () => !!serveur && !serveur.session && !!metaSauvegarde.lire();
 
+  const sauvegardeAConfirmer = () => !!serveur && !!serveur.session && !sauvegarde.acceptee;
+  // Ce téléphone contient-il déjà quelque chose de personnel ?
+  const journalPresent = () => etat.pages.some(p => remplie(p) || p.humeur) || !!etat.lettres.length || !!etat.persos.length || !!etat.copies.length;
+
   async function lirePhoto(cle) {
     try {
       const db = await basePhotos;
@@ -3512,8 +3539,41 @@
       });
     });
   }
-  // Connectée : on enregistre les accords, puis on rapproche le téléphone et le serveur.
-  async function apresConnexion(humeurs) {
+  // Connectée. S'il y a déjà un journal ici et que ce téléphone n'était pas rattaché à ce compte, on demande d'abord
+  // à qui il est : sur un téléphone partagé, le journal de l'une ne doit jamais partir dans le compte de l'autre.
+  function apresConnexion(humeurs) {
+    if (!sauvegarde.acceptee && journalPresent()) feuilleEstCeLeTien(humeurs);
+    else rattacher(humeurs);
+  }
+  function feuilleEstCeLeTien(humeurs) {
+    const pages = etat.pages.filter(remplie).map(p => p.date).sort(), n = pages.length;
+    const contenu = [n ? `${n} page${n > 1 ? 's' : ''}` : '', etat.lettres.length ? `${etat.lettres.length} lettre${etat.lettres.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' et ') || 'quelques souvenirs';
+    ouvrirFeuille(`<div class="detail sv">
+        <h3>C'est bien ton journal ?</h3>
+        <p class="discret">Il y a déjà un journal sur ce téléphone${etat.profil.pseudo ? `, au nom de <b>${echappe(etat.profil.pseudo)}</b>` : ''} : ${contenu}${n ? `, la dernière page date du ${dateLongue(pages[n - 1])}` : ''}.</p>
+        <p class="discret">Si c'est le tien, on l'ajoute à la sauvegarde de <b>${echappe(serveur.session.email || 'ton compte')}</b>. Rien ne part avant ta réponse.</p>
+        <div class="actions">
+          <button class="bouton terracotta plein" id="sq-oui" type="button" disabled>Oui, c'est le mien</button>
+          <button class="bouton contour plein" id="sq-non" type="button" disabled>Non, il est à quelqu'un d'autre</button>
+        </div>
+      </div>`, el => {
+      const oui = $('#sq-oui', el), non = $('#sq-non', el);
+      setTimeout(() => { oui.disabled = non.disabled = false; }, 600); // un double appui sur « Valider » ne répond pas à la place
+      oui.addEventListener('click', () => rattacher(humeurs));
+      non.addEventListener('click', async () => {
+        oui.disabled = non.disabled = true;
+        await sauvegarde.renoncer();
+        ouvrirFeuille(`<div class="detail sv">
+            <h3>Rien n'est parti</h3>
+            <p class="discret">Ce journal reste ici, tel qu'il était, et tu n'es plus connectée. Pour retrouver le tien, ouvre Yori sur ton téléphone et touche <b>J'ai déjà un journal</b>.</p>
+            <button class="bouton terracotta plein" id="sq-ok" type="button">D'accord</button>
+          </div>`, e2 => $('#sq-ok', e2).addEventListener('click', fermerFeuille), { fermeture: rafraichirEcran });
+      });
+    }, { fermeture: () => setTimeout(() => { if (sauvegardeAConfirmer()) rafraichirEcran(); }, 0) });
+  }
+  // On enregistre les accords, puis on rapproche le téléphone et le serveur.
+  async function rattacher(humeurs) {
+    sauvegarde.accepter({ humeurs });
     ouvrirFeuille(`<div class="detail sv"><h3>Un instant…</h3><p class="discret">On met ton journal en lieu sûr.</p></div>`);
     const pagesAvant = etat.pages.length;
     try {
@@ -3556,6 +3616,13 @@
   }
   function carteSauvegarde() {
     if (!comptesVisibles()) return '';
+    if (sauvegardeAConfirmer()) {
+      return `<div class="carte sauvegarde-carte">
+          <div class="lc-entete"><div><p class="surtitre">Sauvegarde</p><h2 class="titre-2">Une petite question</h2></div>
+            <button class="bouton petit" id="sv-question" type="button">Répondre</button></div>
+          <p class="discret">Dis-nous si le journal de ce téléphone est bien le tien. Rien ne part avant ta réponse.</p>
+        </div>`;
+    }
     if (serveur.session) {
       return `<div class="carte sauvegarde-carte">
           <div class="lc-entete"><div><p class="surtitre">Sauvegarde</p><h2 class="titre-2">Journal à l'abri</h2></div>
@@ -3578,6 +3645,7 @@
   }
   function brancherCarteSauvegarde(z) {
     if ($('#sv-ouvrir', z)) $('#sv-ouvrir', z).addEventListener('click', () => feuilleSauvegarde());
+    if ($('#sv-question', z)) $('#sv-question', z).addEventListener('click', () => feuilleEstCeLeTien());
     if ($('#sv-gerer', z)) $('#sv-gerer', z).addEventListener('click', feuilleCompte);
   }
   if (sauvegarde) sauvegarde.ecouter(() => { const s = $('#sv-statut'); if (s && serveur.session) s.textContent = texteSauvegarde(); });
@@ -3726,6 +3794,185 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && Date.now() - (sauvegarde.dernier || 0) > 60000) planifierSauvegarde(800);
     });
+  }
+
+  /* ---------- CHANGER D'ADRESSE ---------- */
+  const demenage = stockageJSON('yori.demenage'); // à l'ancienne adresse : { le, pages } une fois le journal bien arrivé
+  // Y a-t-il ici quelque chose qu'elle regretterait ? Une enveloppe ouverte suffit.
+  function aEmporter() {
+    return journalPresent() || etat.profil.onboardingFini || etat.profil.premiereOuverte || !!etat.derniereEnveloppe || !!metaSauvegarde.lire() || !!(serveur && serveur.session);
+  }
+  const compterPages = e => e.pages.filter(remplie).length;
+  const lesPages = n => `${n} page${n > 1 ? 's' : ''}`;
+
+  function feuilleDemenager() {
+    // Le navigateur intégré d'une app, ou l'icône de l'écran d'accueil d'un iPhone, rangent le journal à part :
+    // il faut alors passer par la sauvegarde pour le retrouver dans le vrai navigateur.
+    if (DANS_APP || (IOS && surEcranAccueil())) { feuilleDemenagerParSauvegarde(); return; }
+    ouvrirFeuille(`<div class="detail sv">
+        <div class="scene-mini">${dessinEnveloppe()}</div>
+        <h3>Yori a une nouvelle adresse</h3>
+        <p class="discret">Désormais, ça se passe sur <b>getyori.app</b>. Ton journal t'y suit en entier : tes pages, tes photos, ta collection et tes lettres. Ça prend quelques secondes, et rien ne s'efface ici.</p>
+        <div class="actions">
+          <button class="bouton terracotta plein" id="dm-oui" type="button">Emporter mon journal</button>
+          <button class="lien" id="dm-non" type="button">Plus tard</button>
+        </div>
+      </div>`, el => {
+      $('#dm-non', el).addEventListener('click', fermerFeuille);
+      $('#dm-oui', el).addEventListener('click', emporter);
+    });
+  }
+  async function emporter() {
+    sauverIci();
+    const voyage = DEM.envoyer({ adresse: lienYori({ arrivee: '1' }), journal: { ...JSON.parse(JSON.stringify(etat)), avecSauvegarde: !!serveur.session || sauvegardeEnPause() }, photos: window.YoriSauvegarde.photosDe(etat), lirePhoto });
+    ouvrirFeuille('<div class="detail sv"><h3>Ton journal est en route</h3><p class="discret">Suis-le dans l’onglet qui vient de s’ouvrir. Garde celui-ci ouvert jusqu’à ce qu’il soit arrivé.</p></div>');
+    try {
+      const { pages } = await voyage;
+      demenage.ecrire({ le: aujourdhui(), pages });
+      feuilleArrivee();
+    } catch (e) {
+      if (e.message === 'refus') { feuilleDemenager(); return; }
+      ouvrirFeuille(`<div class="detail sv">
+          <h3>Ton journal est toujours ici</h3>
+          <p class="discret">${e.message === 'bloquee' ? 'Ton navigateur a empêché la nouvelle page de s’ouvrir.' : 'Le déménagement ne s’est pas terminé.'} Rien n'est perdu. Tu peux réessayer, ou passer par ta sauvegarde.</p>
+          <div class="actions">
+            <button class="bouton terracotta plein" id="dm-encore" type="button">Réessayer</button>
+            <button class="lien" id="dm-sauver" type="button">Passer par ma sauvegarde</button>
+          </div>
+        </div>`, el => {
+        $('#dm-encore', el).addEventListener('click', emporter);
+        $('#dm-sauver', el).addEventListener('click', feuilleDemenagerParSauvegarde);
+      });
+    }
+  }
+  function feuilleDemenagerParSauvegarde() {
+    const prete = !!serveur.session && sauvegarde.acceptee;
+    ouvrirFeuille(`<div class="detail pas-a-pas">
+        <h3>${prete ? 'Retrouve ton journal sur getyori.app' : 'Yori a une nouvelle adresse'}</h3>
+        <p class="discret">${prete ? 'Il est à l’abri dans ta sauvegarde. Il ne reste qu’à le rouvrir là-bas.' : 'Désormais, ça se passe sur <b>getyori.app</b>. Mets d’abord ton journal à l’abri, c’est gratuit, et tu le retrouveras là-bas en un instant.'}</p>
+        ${prete ? `<ol class="etapes-aide"><li>Ouvre <b>getyori.app/app</b> dans ${IOS ? 'Safari' : 'ton navigateur'}.</li><li>Touche <b>J'ai déjà un journal</b>.</li><li>Donne ton e-mail et recopie le code reçu.</li></ol>` : ''}
+        <div class="actions">
+          <button class="bouton terracotta plein" id="dm-suite" type="button">${prete ? 'Copier l’adresse' : 'Mettre mon journal à l’abri'}</button>
+          ${prete ? '' : '<button class="lien" id="dm-non" type="button">Plus tard</button>'}
+        </div>
+        ${prete ? `<input class="champ lien-a-copier" id="dm-lien" readonly value="${echappe(DEM.APP)}" aria-label="La nouvelle adresse de Yori">` : ''}
+      </div>`, el => {
+      if ($('#dm-non', el)) $('#dm-non', el).addEventListener('click', fermerFeuille);
+      $('#dm-suite', el).addEventListener('click', async () => {
+        if (!prete) { if (sauvegardeAConfirmer()) feuilleEstCeLeTien(); else feuilleSauvegarde(); return; }
+        try { await navigator.clipboard.writeText(DEM.APP); toast('Adresse copiée'); }
+        catch { const c = $('#dm-lien', el); c.focus(); c.select(); toast('Garde ton doigt sur l’adresse pour la copier'); }
+      });
+    });
+  }
+  // À l'ancienne adresse, une fois le journal arrivé. La copie d'ici ne s'efface que si elle le demande.
+  function feuilleArrivee() {
+    const { pages = 0 } = demenage.lire() || {};
+    ouvrirFeuille(`<div class="detail sv">
+        <h3>Ton journal a déménagé</h3>
+        <p class="discret">${pages ? `${lesPages(pages)} t’attend${pages > 1 ? 'ent' : ''}` : 'Il t’attend'} sur <b>getyori.app</b>. C'est là-bas que tu écris maintenant.</p>
+        <div class="actions">
+          <button class="bouton terracotta plein" id="dm-ouvrir" type="button">Ouvrir mon journal</button>
+          <button class="lien" id="dm-effacer" type="button">Tout est bien arrivé : effacer la copie d'ici</button>
+          <button class="lien" id="dm-refaire" type="button">Il manque quelque chose : recommencer</button>
+        </div>
+      </div>`, el => {
+      $('#dm-ouvrir', el).addEventListener('click', () => { location.href = lienYori(); });
+      $('#dm-refaire', el).addEventListener('click', emporter);
+      $('#dm-effacer', el).addEventListener('click', async () => {
+        if (!confirm('Effacer la copie restée à l’ancienne adresse ? Vérifie d’abord que tu retrouves bien tes pages sur getyori.app.')) return;
+        if (sauvegarde) { if (serveur.session) await sauvegarde.fermer(); else metaSauvegarde.effacer(); }
+        etat = etatInitial(); sauverIci(); demenage.effacer();
+        try {
+          const db = await basePhotos;
+          await new Promise(ok => { const t = db.transaction('photos', 'readwrite'); t.objectStore('photos').clear(); t.oncomplete = t.onerror = t.onabort = ok; });
+        } catch { /* rien */ }
+        location.replace(DEM.APP);
+      });
+    });
+  }
+
+  // À la nouvelle adresse : le journal arrive de l'ancienne, ouverte juste à côté.
+  async function accueillirJournal() {
+    ouvrirFeuille('<div class="detail sv"><h3>Ton journal arrive…</h3><p class="discret" id="dm-avance">On lui fait une place.</p></div>');
+    let voyage;
+    try {
+      voyage = await DEM.recevoir({ avance: (n, sur) => { const z = $('#dm-avance'); if (z && sur) z.textContent = `${n} photo${n > 1 ? 's' : ''} sur ${sur}`; } });
+    } catch {
+      ouvrirFeuille(`<div class="detail sv">
+          <h3>Ton journal est resté à l'ancienne adresse</h3>
+          <p class="discret">Rien n'est perdu. Retourne le chercher, ou mets-le à l'abri là-bas puis touche ici <b>J'ai déjà un journal</b>.</p>
+          <div class="actions"><button class="bouton terracotta plein" id="dm-retour" type="button">Retourner le chercher</button><button class="lien" id="dm-non" type="button">Rester ici</button></div>
+        </div>`, el => {
+        $('#dm-retour', el).addEventListener('click', () => { location.href = DEM.ANCIENNE_APP; });
+        $('#dm-non', el).addEventListener('click', fermerFeuille);
+      });
+      return;
+    }
+    const recu = Object.assign(etatInitial(), F.etat(voyage.journal));
+    recu.profil = Object.assign(profilInitial(), recu.profil);
+    const n = compterPages(recu);
+    const ranger = async () => {
+      ouvrirFeuille('<div class="detail sv"><h3>Encore un instant…</h3><p class="discret">On range tes pages.</p></div>');
+      let range = false;
+      try { range = await rangerJournal(recu, voyage.photos); } catch { range = false; }
+      voyage.repondre(range ? 'range' : 'echec', { pages: n });
+      ouvrirFeuille(range ? `<div class="detail sv">
+          <div class="scene-mini">${dessinEnveloppe()}</div>
+          <h3>Te voilà chez toi !</h3>
+          <p class="discret">${n ? `${lesPages(n)} et ta collection sont bien arrivées` : 'Ta collection est bien arrivée'}. Garde cette adresse : <b>getyori.app</b>.${voyage.journal && voyage.journal.avecSauvegarde && !serveur.session ? ' Pour que ta sauvegarde reprenne, reconnecte-toi dans <b>Moi</b>.' : ''}</p>
+          <button class="bouton terracotta plein" id="dm-ok" type="button">Ouvrir mon journal</button>
+        </div>` : `<div class="detail sv">
+          <h3>Ton journal est resté à l'ancienne adresse</h3>
+          <p class="discret">On n'a pas réussi à tout ranger ici, alors on n'a rien effacé là-bas. Réessaie, ou passe par ta sauvegarde.</p>
+          <button class="bouton terracotta plein" id="dm-ok" type="button">D'accord</button>
+        </div>`, el => $('#dm-ok', el).addEventListener('click', () => {
+        fermerFeuille();
+        if (etat.profil.onboardingFini) { aller('accueil'); setTimeout(montrerCadeau, 600); }
+        else onboarding.demarrer(true);
+      }));
+    };
+    // Un journal vit déjà ici, ou une sauvegarde y est ouverte : on ne mélange rien sans le demander.
+    if (!journalPresent() && !(serveur && serveur.session)) { ranger(); return; }
+    ouvrirFeuille(`<div class="detail sv">
+        <h3>Réunir les deux journaux ?</h3>
+        <p class="discret">${journalPresent() ? `Il y a déjà un journal ici${etat.profil.pseudo ? `, au nom de <b>${echappe(etat.profil.pseudo)}</b>` : ''}. ` : ''}${n ? `${lesPages(n)} ${n > 1 ? 'arrivent' : 'arrive'}` : 'Une collection arrive'} de l'ancienne adresse. Si les deux sont à toi, on les réunit, sans rien perdre.</p>
+        <div class="actions"><button class="bouton terracotta plein" id="dm-reunir" type="button">Oui, tout est à moi</button><button class="bouton contour plein" id="dm-refus" type="button">Non, ne rien changer</button></div>
+      </div>`, el => {
+      $('#dm-reunir', el).addEventListener('click', ranger);
+      $('#dm-refus', el).addEventListener('click', () => { voyage.repondre('refus'); fermerFeuille(); toast('Rien n’a changé ici'); });
+    });
+  }
+  // Range un journal venu de l'ancienne adresse, puis relit ce qui est vraiment enregistré avant de dire oui.
+  async function rangerJournal(recu, photos) {
+    const S = window.YoriSauvegarde, voulues = S.photosDe(recu), arrivees = [];
+    for (const [cle, blob] of photos) {
+      if (!voulues.has(cle) || photosURL.has(cle)) continue;
+      await enregistrerPhoto(cle, blob); arrivees.push(cle);
+    }
+    const avant = localStorage.getItem(STOCKAGE), p = recu.profil;
+    const fait = S.appliquerAuJournal(etat, S.changementsPourReunir(etat, recu), { humeurs: true, occupes: new Set(edition ? ['page|' + edition.page.date] : []) });
+    // Ce qui ne part jamais sur le serveur, mais la suit d'une adresse à l'autre sur le même téléphone.
+    Object.keys(p).forEach(k => { if (!S.PROFIL_GARDE.includes(k) && k !== 'etape' && !etat.profil[k] && p[k]) etat.profil[k] = p[k]; });
+    etat.plus = etat.plus || recu.plus;
+    if (!etat.cadeauEnAttente && recu.cadeauEnAttente && !etat.cadeauxRecus.includes(recu.cadeauEnAttente.n)) etat.cadeauEnAttente = recu.cadeauEnAttente;
+    etat = Object.assign(etatInitial(), F.etat(etat));
+    completerEtat();
+    let relu = null;
+    try { localStorage.setItem(STOCKAGE, JSON.stringify(etat)); relu = F.etat(JSON.parse(localStorage.getItem(STOCKAGE))); } catch { relu = null; } // plus de place
+    const la = relu ? S.elementsDe(relu, true) : new Map();
+    const manque = fait.refuses.length > 0 || [...S.elementsDe(recu, true).keys()].some(k => !k.startsWith('copie|') && !la.has(k));
+    let photosLa = true;
+    for (const cle of arrivees) if (!await lirePhoto(cle)) photosLa = false;
+    if (manque || !photosLa) {
+      try { if (avant === null) localStorage.removeItem(STOCKAGE); else localStorage.setItem(STOCKAGE, avant); } catch { /* rien */ }
+      etat = Object.assign(etatInitial(), F.etat(JSON.parse(avant) || {}));
+      etat.profil = Object.assign(profilInitial(), etat.profil); completerEtat();
+      return false;
+    }
+    sauver();
+    demanderDeGarder();
+    return true;
   }
 
   /* ---------- MOI (profil, réglages) ---------- */
@@ -4134,6 +4381,7 @@
     if (ecranCourant === 'collection') rendreCollection();
     if (ecranCourant === 'editeur' && edition) monterPageEditeur();
   }).catch(() => {});
+  if (ANCIENNE_ADRESSE && !OUTILS_DE_TEST && !aEmporter() && !etat.profil.refuse) { location.replace(lienYori()); return; } // rien à emporter : on va droit à la nouvelle adresse
   noterVisite();
   // Un journal déjà bien lancé n'a pas besoin de « Mes premiers souvenirs ».
   if (!Object.keys(etat.projet.etapes).length && etat.pages.filter(creee).length >= 3) etat.projet.ferme = true;
@@ -4141,4 +4389,6 @@
   if (etat.profil.onboardingFini) { aller('accueil'); setTimeout(montrerCadeau, 500); }
   else onboarding.demarrer(true);
   demarrerSauvegarde();
+  if (ARRIVEE) accueillirJournal();
+  else if (ANCIENNE_ADRESSE && !OUTILS_DE_TEST && !etat.profil.refuse) setTimeout(demenage.lire() ? feuilleArrivee : feuilleDemenager, 400);
 })();

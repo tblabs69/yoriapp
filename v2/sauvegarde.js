@@ -169,6 +169,21 @@
     return { refuses, copies };
   }
 
+  // Un journal entier qui arrive d'ailleurs (l'ancienne adresse de Yori) : ce qui manque ici s'ajoute, la collection
+  // se réunit, et une page écrite des deux côtés est gardée en deux versions. Renvoie ce qu'il faut appliquer.
+  function changementsPourReunir(etat, recu) {
+    const ici = elementsDe(etat, true), changements = [];
+    const dejaLa = new Set((etat.copies || []).map(x => `${x.de}|${x.ref}|${empreinte(x.contenu)}`));
+    for (const [k, R] of elementsDe(recu, true)) {
+      const L = ici.get(k) || null, c = { k, genre: R.genre, cle: R.cle, contenu: R.contenu, attendu: L ? L.h : null };
+      if (L && L.h === R.h) continue;
+      if (R.genre === 'etat') changements.push({ ...c, action: 'recevoir', contenu: fusionnerEtat(L.contenu, R.contenu) });
+      else if (!L) changements.push({ ...c, action: 'recevoir' });
+      else if (R.genre !== 'copie' && !dejaLa.has(`${R.genre}|${R.cle}|${R.h}`)) changements.push({ ...c, action: 'mettre-de-cote' });
+    }
+    return changements;
+  }
+
   /* ---------- LE MOTEUR ---------- */
   // dep : { serveur, lireEtat(), appliquer(changements, { humeurs }) -> { refuses, copies }, lireMeta(), ecrireMeta(m),
   //         lirePhoto(cle) -> Blob|null, ecrirePhoto(cle, blob), aPhoto(cle) -> bool, maintenant() }
@@ -343,11 +358,14 @@
 
     async function synchroniser() {
       if (!dep.serveur.session) { dire({ etat: 'sans-compte' }); return null; }
+      if (!acceptee()) { dire({ etat: 'a-confirmer' }); return null; }
       if (enCours) { redemander = true; return enCours; }
       enCours = (async () => {
         const bilan = { recus: 0, envoyes: 0, misDeCote: [], photosEnvoyees: 0, photosRecues: 0, photosRefusees: 0, photosRetirees: 0, reste: 0, passes: 0 };
         dire({ etat: 'en-cours' });
         try {
+          const attente = meta().aOuvrir;
+          if (attente) await ouvrir(attente);
           // Les accords font foi côté serveur : retirés sur un autre téléphone, ils le sont ici aussi.
           const compte = await dep.serveur.lireCompte();
           if (!compte) { const e = new Error('compte introuvable'); e.genre = 'session'; throw e; }
@@ -371,6 +389,25 @@
       return enCours;
     }
 
+    // Rien ne part tant que ce téléphone n'a pas été rattaché à ce compte-là : se connecter ne suffit pas.
+    // « accepter » le fait, une fois qu'on sait à qui est le journal déjà présent (voir apresConnexion dans app.js).
+    function acceptee() {
+      const s = dep.serveur.session;
+      let m = null;
+      try { m = dep.lireMeta(); } catch { m = null; }
+      return !!(s && m && m.compte === s.id);
+    }
+    // Si le réseau coupe avant que le compte soit prêt, « aOuvrir » garde l'accord pour la passe suivante.
+    function accepter({ humeurs = false } = {}) {
+      if (!dep.serveur.session) return;
+      const m = meta(); m.aOuvrir = { humeurs: !!humeurs }; dep.ecrireMeta(m);
+    }
+    // Ce n'était pas le bon journal : on se déconnecte, sans rien changer à ce qui est ici.
+    async function renoncer() {
+      await dep.serveur.deconnecter();
+      dire({ etat: 'sans-compte' });
+    }
+
     // À la connexion : on retrouve les accords déjà donnés, ou on enregistre ceux d'aujourd'hui.
     // « humeurs » vaut vrai seulement si la case vient d'être cochée : on ne retire jamais un accord ici,
     // et on n'en invente jamais un.
@@ -382,6 +419,7 @@
       }
       const m = meta();
       m.humeurs = accordHumeurs;
+      delete m.aOuvrir;
       dep.ecrireMeta(m);
       return { dejaUnCompte: !!compte, humeurs: accordHumeurs };
     }
@@ -398,7 +436,8 @@
     }
 
     return {
-      synchroniser, ouvrir, reglerHumeurs, fermer,
+      synchroniser, ouvrir, accepter, renoncer, reglerHumeurs, fermer,
+      get acceptee() { return acceptee(); },
       get situation() { return situation; },
       get humeurs() { const m = meta(); return !!(m && m.humeurs); },
       get dernier() { const m = meta(); return m ? m.dernier || 0 : 0; },
@@ -406,5 +445,5 @@
     };
   }
 
-  racine.YoriSauvegarde = { creer, ACCORD, elementsDe, photosDe, fusionnerEtat, appliquerAuJournal, empreinte, pagePourServeur, etatPourServeur, pageVide, PROFIL_GARDE, ETAT_GARDE };
+  racine.YoriSauvegarde = { creer, ACCORD, elementsDe, photosDe, fusionnerEtat, changementsPourReunir, appliquerAuJournal, empreinte, pagePourServeur, etatPourServeur, pageVide, PROFIL_GARDE, ETAT_GARDE };
 })(typeof window !== 'undefined' ? window : globalThis);
