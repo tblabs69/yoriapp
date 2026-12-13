@@ -389,8 +389,38 @@
   }
   const enveloppeDispo = () => etat.derniereEnveloppe !== aujourdhui();
 
-  function dessinEnveloppe() {
-    return `<div class="enveloppe"><div class="dos"></div><div class="lettre"></div><div class="poche"></div><div class="rabat"></div><div class="sceau">${FLEUR}</div></div>`;
+  /* ---------- ENVELOPPE ---------- */
+  // Papier prune, filet doré, cachet à fleur, doublure fleurie. Fermée : le rabat est baissé. Avec la classe
+  // « ouvre », le cachet part, le rabat se lève et ce qu'elle contient sort : trois cartes de dos, ou une lettre.
+  // Les dégradés et le motif servent à toutes les enveloppes de la page : on les pose une seule fois.
+  document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute;stroke:none" aria-hidden="true"><defs>
+    <pattern id="yo-fleurs" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(18)"><rect width="34" height="34" fill="#F6C6CC"/><g fill="#C98A2B"><circle cx="9" cy="5.6" r="3"/><circle cx="12.6" cy="8.3" r="3"/><circle cx="11.2" cy="12.4" r="3"/><circle cx="6.8" cy="12.4" r="3"/><circle cx="5.4" cy="8.3" r="3"/><circle cx="26" cy="25" r="1.6"/></g><circle cx="9" cy="9.3" r="1.9" fill="#F6C6CC"/></pattern>
+    <linearGradient id="yo-poche" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8E2F4C"/><stop offset="1" stop-color="#74213C"/></linearGradient>
+    <linearGradient id="yo-rabat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A53A5A"/><stop offset="1" stop-color="#8A2B48"/></linearGradient>
+    <radialGradient id="yo-or" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#F6D58A"/><stop offset=".55" stop-color="#D9A441"/><stop offset="1" stop-color="#A87420"/></radialGradient>
+  </defs></svg>`);
+  const PETALES = (rx, ry, d) => [0, 72, 144, 216, 288].map(a => `<ellipse cy="${-d}" rx="${rx}" ry="${ry}" transform="rotate(${a})"/>`).join('');
+  const CACHET = (() => { // un bord de cire irrégulier
+    const pts = [];
+    for (let i = 0; i < 60; i++) { const a = (i / 60) * Math.PI * 2, r = 31 + 1.9 * Math.sin(a * 7) + 1.3 * Math.sin(a * 4 + 1); pts.push(`${(200 + r * Math.cos(a)).toFixed(1)} ${(264 + r * Math.sin(a)).toFixed(1)}`); }
+    return `M${pts.join('L')}Z`;
+  })();
+  function dessinEnveloppe(contenu = 'cartes') {
+    const RABAT = 'M50 150H350Q364 152 354 162L214 274Q200 285 186 274L46 162Q36 152 50 150Z';
+    const dedans = contenu === 'lettre'
+      ? `<g class="env-sort env-feuille"><rect x="72" y="172" width="256" height="170" rx="8" fill="#FFFBF4" stroke="#E9DCC8"/><path d="M98 204h120M98 226h204M98 248h180" stroke="#D8C7B0" stroke-width="5" stroke-linecap="round"/></g>`
+      : [0, 1, 2].map(i => `<g class="env-sort c${i}"><rect x="148" y="176" width="104" height="146" rx="11" fill="#FFFBF4" stroke="#E2CDB0"/><rect x="155" y="183" width="90" height="132" rx="7" fill="#F3E0C9"/><circle cx="200" cy="249" r="27" fill="#FFF7EC"/><g transform="translate(200 249)" fill="#E0637A">${PETALES(6, 7.6, 8.6)}</g></g>`).join('');
+    return `<div class="enveloppe"><svg class="env" viewBox="0 0 400 400" aria-hidden="true">
+      <ellipse cx="200" cy="367" rx="150" ry="12" fill="#2b0d16" opacity=".18"/>
+      <rect x="40" y="150" width="320" height="210" rx="12" fill="#57172C"/>
+      <g class="env-rabat-leve"><path d="M50 150H350Q364 148 354 138L214 34Q200 24 186 34L46 138Q36 148 50 150Z" fill="#8A2B48"/><path d="M62 150H338L210 50Q200 43 190 50Z" fill="url(#yo-fleurs)"/></g>
+      <rect x="52" y="150" width="296" height="90" fill="url(#yo-fleurs)"/>
+      ${dedans}
+      <path d="M40 162Q40 152 48 158L200 272 40 352Z" fill="#84294A"/><path d="M360 162Q360 152 352 158L200 272 360 352Z" fill="#7A2542"/>
+      <path d="M46 354L186 248Q200 238 214 248L354 354Q350 360 342 360H58Q50 360 46 354Z" fill="url(#yo-poche)"/><path d="M48 353L186 249Q200 239 214 249L352 353" fill="none" stroke="#E2B25C" stroke-width="2"/>
+      <g class="env-rabat"><path d="${RABAT}" fill="#3a0f1c" opacity=".3" transform="translate(0 6)"/><path d="${RABAT}" fill="url(#yo-rabat)"/><path d="M57 158L190 264Q200 272 210 264L343 158" fill="none" stroke="#E2B25C" stroke-width="2.4"/></g>
+      <g class="env-cachet"><path d="${CACHET}" fill="#3a0f1c" opacity=".35" transform="translate(0 5)"/><path d="${CACHET}" fill="url(#yo-or)"/><circle cx="200" cy="264" r="22.500" fill="#C08A2E"/><circle cx="200" cy="265.300" r="22" fill="#DDAA4A"/><g transform="translate(200 264)"><g fill="#A87420" transform="translate(0 1.400)">${PETALES(5.6, 7, 8.4)}</g><g fill="#F9E3AC">${PETALES(5.4, 6.800, 8.4)}</g><circle r="3.400" fill="#A87420"/></g></g>
+    </svg></div>`;
   }
 
   function miniTirage(t) {
@@ -636,8 +666,8 @@
       env.classList.add('ouvre');
       vibrer(15);
       consigne('');
-      setTimeout(() => env.classList.add('part'), 1250);
-      setTimeout(() => { env.remove(); montrerPile(); }, 1700);
+      setTimeout(() => env.classList.add('part'), 1450);
+      setTimeout(() => { env.remove(); montrerPile(); }, 1880);
     });
   }
 
@@ -1300,7 +1330,7 @@
     const pw = Math.floor(Math.max(140, Math.min(W * 0.66, 340, (H - 320) * 9 / 16)));
     $('#moment-scene').innerHTML = `<div class="carnet" style="--pw:${pw}px">
         <div class="carnet-page"></div>
-        <div class="carnet-couverture" aria-hidden="true" style="${varsCouverture(etat.carnet.couv)}"><div class="cc-etiquette"><span class="cc-sceau">${sceau(Math.round(pw * 0.2))}</span><span class="cc-titre">${premiere ? echappe(nomCarnet()) : echappe(dateLongue(page.date))}</span></div></div>
+        <div class="carnet-couverture" aria-hidden="true" style="${varsCouverture(etat.carnet.couv)}"><div class="cc-etiquette"><span class="cc-sceau">${marque(Math.round(pw * 0.2))}</span><span class="cc-titre">${premiere ? echappe(nomCarnet()) : echappe(dateLongue(page.date))}</span></div></div>
       </div>`;
     $('.carnet-page', ecran).appendChild(rendrePage(page, pw));
     $('#moment-texte').innerHTML = premiere
@@ -2136,10 +2166,9 @@
     }
 
     if (signature) {
-      ctx.font = `700 ${W * 0.034}px 'Fraunces', serif`;
-      ctx.fillStyle = f.sombre ? 'rgba(247, 239, 228, .6)' : 'rgba(47, 39, 33, .45)';
-      ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
-      ctx.fillText('Yori', W * 0.95, H * 0.978);
+      ctx.globalAlpha = 0.72;
+      dessinerLogo(ctx, W * 0.95, H * 0.978, W * 0.04, f.sombre ? '#F7EFE4' : '#2F2721', 1);
+      ctx.globalAlpha = 1;
     }
     return c;
   }
@@ -2433,7 +2462,7 @@
     diapos.push({
       classe: 'rc-fin',
       html: `<div class="rc-contenu">
-          <div class="rc-sceau">${sceau(86)}</div>
+          <div class="rc-sceau">${marque(86)}</div>
           <h2 class="rc-titre">C'était ton mois de ${st.nom}</h2>
           <p class="rc-sous">${st.pages.length} page${st.pages.length > 1 ? 's' : ''} pour t'en souvenir.</p>
           <div class="rc-actions">
@@ -2549,7 +2578,7 @@
           xs += taille + 30;
         }
       }
-      ctx.fillStyle = 'rgba(47, 39, 33, .5)'; ctx.font = "700 44px 'Fraunces', serif"; ctx.fillText('Yori', W / 2, H - 70);
+      dessinerLogo(ctx, W / 2, H - 66, 58, '#2F2721', .5);
       const r = await partagerCanvas(c, `yori-recap-${st.an}-${String(st.mois + 1).padStart(2, '0')}.png`, `Mon mois de ${st.nom}`);
       suivre('recap_partage');
       if (r === 'enregistre') toast('Image enregistrée');
@@ -3217,7 +3246,7 @@
     aller('moment');
     const ecran = $('#ecran-moment');
     ecran.classList.remove('ferme', 'scelle');
-    $('#moment-scene').innerHTML = `<div class="lettre-scene">${dessinEnveloppe()}</div>`;
+    $('#moment-scene').innerHTML = `<div class="lettre-scene">${dessinEnveloppe('lettre')}</div>`;
     $('#moment-texte').innerHTML = `<p class="surtitre">Écrite ${ilYa(l.ecrite)}</p><h1 class="ob-titre">Une lettre de toi</h1>`;
     $('#moment-bas').innerHTML = '<p class="ob-note">Touche l’enveloppe pour l’ouvrir</p>';
     const env = $('#moment-scene .enveloppe');
@@ -3736,7 +3765,7 @@
         </label>` : ''}
       </div>
       <div class="carte bientot">
-        <div class="logo">${sceau(34)}<span>Yori<b>+</b></span><em>Bientôt</em></div>
+        <div class="logo">${logoYori(34)}<b aria-hidden="true">+</b><em>Bientôt</em></div>
         <p class="discret">Yori reste gratuit, enveloppe du jour et sauvegarde de ton journal comprises. Plus tard, Yori+ ajoutera de quoi décorer encore plus :</p>
         <ul class="avantages">
           <li><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg><div><b>Une collection en plus chaque mois</b><span>À voir en entier avant de choisir, et à garder pour toujours.</span></div></li>
@@ -3828,27 +3857,35 @@
   }
 
   /* ---------- LOGO ---------- */
-  // Sceau de cire à fleur : le même que sur l'enveloppe du jour.
-  function sceau(taille = 64) {
-    const n = 16, pts = [];
-    for (let i = 0; i <= 64; i++) {
-      const a = (i / 64) * Math.PI * 2;
-      const r = 46 + 2.6 * Math.sin(a * n) + 1.2 * Math.sin(a * 5 + 1);
-      pts.push(`${(50 + r * Math.cos(a)).toFixed(1)},${(50 + r * Math.sin(a)).toFixed(1)}`);
-    }
-    const petales = [0, 72, 144, 216, 288].map(a => `<ellipse cx="50" cy="31" rx="10.5" ry="15" transform="rotate(${a} 50 50)"/>`).join('');
-    return `<svg class="sceau-logo" viewBox="0 0 100 100" width="${taille}" height="${taille}" aria-hidden="true">
-      <defs><radialGradient id="cire" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#E7957A"/><stop offset=".55" stop-color="#C4663F"/><stop offset="1" stop-color="#94452B"/></radialGradient></defs>
-      <polygon points="${pts.join(' ')}" fill="url(#cire)"/>
-      <circle cx="50" cy="50" r="35" fill="none" stroke="rgba(255,230,215,.35)" stroke-width="2"/>
-      <g fill="#FBE3DA" opacity=".95">${petales}</g>
-      <circle cx="50" cy="50" r="6.5" fill="#F3C1CA"/>
-    </svg>`;
+  // Le nom, avec une fleur à la place du o. Les lettres sont des tracés : le logo ne dépend d'aucune police.
+  // Repère : 100 unités par cadratin, la ligne d'écriture est à y = 0.
+  const LETTRES = [[0, 'M42.16 -20.38 28.55 -18.28 8.97 -56.03Q7.8 -58.27 7.16 -59.21Q6.52 -60.14 5.24 -60.79L3.8 -61.48Q2.46 -62.14 1.86 -63.25Q1.27 -64.35 1.27 -65.77Q1.27 -67.75 2.44 -68.87Q3.6 -70 6.04 -70H29.8Q32.25 -70 33.44 -68.87Q34.62 -67.75 34.62 -65.77Q34.62 -62.61 31.56 -61.22L30.26 -60.84Q28.04 -59.85 27.89 -58.65Q27.73 -57.44 29 -54.85L42.68 -27.4L34.2 -23.31L50.54 -55.96Q51.53 -57.91 51.32 -59.01Q51.1 -60.11 49.35 -60.88L47.5 -61.5Q46.41 -62.03 45.73 -63.1Q45.05 -64.16 45.05 -65.77Q45.05 -67.75 46.21 -68.87Q47.38 -70 49.81 -70H62.99Q65.45 -70 66.6 -68.86Q67.76 -67.71 67.76 -65.77Q67.76 -64.34 67.18 -63.35Q66.61 -62.36 65.26 -61.58L64.56 -61.18Q63.75 -60.74 63.1 -60.2Q62.45 -59.67 61.68 -58.49Q60.92 -57.32 59.67 -54.87ZM25.48 -26.46H44.12V-13.74Q44.12 -12.24 44.73 -11.24Q45.35 -10.23 46.78 -9.56L48.67 -8.78Q51.6 -7.34 51.6 -4.23Q51.6 -2.24 50.42 -1.12Q49.24 0 46.84 0H22.76Q20.38 0 19.19 -1.12Q18 -2.24 18 -4.23Q18 -7.34 20.92 -8.78L22.81 -9.56Q24.35 -10.28 24.92 -11.3Q25.48 -12.33 25.48 -13.74Z'],
+    [133.7, 'M22 -25.44Q22 -32.93 23.88 -37.79Q25.76 -42.66 28.99 -45.02Q32.22 -47.38 36.28 -47.38Q40.79 -47.38 43.34 -44.46Q45.9 -41.54 45.9 -35.86Q45.9 -30.55 43.82 -28.04Q41.74 -25.54 38.36 -25.54Q34.84 -25.54 33.05 -27.2Q31.26 -28.86 31.26 -31.75V-33.67Q31.26 -35.11 30.65 -35.76Q30.04 -36.41 28.95 -36.41Q27.63 -36.41 26.51 -35.3Q25.4 -34.19 24.73 -31.97Q24.07 -29.75 24.07 -26.44ZM23.09 -42.91 24.07 -33.05V-12.16Q24.07 -10.1 24.68 -9.02Q25.28 -7.95 26.71 -7.72L30.05 -7.25Q31.68 -7.01 32.4 -6.01Q33.13 -5.01 33.13 -3.56Q33.13 -1.93 32.11 -0.96Q31.09 0 29.21 0H6.63Q4.85 0 3.81 -0.94Q2.76 -1.89 2.76 -3.56Q2.76 -4.85 3.33 -5.69Q3.9 -6.54 4.97 -7.25L5.98 -7.72Q6.77 -8.17 7.15 -9.04Q7.54 -9.92 7.54 -12.16V-30.96Q7.54 -32.88 7.07 -33.64Q6.6 -34.4 5.69 -34.82L4.32 -35.1Q3.25 -35.68 2.69 -36.42Q2.13 -37.15 2.13 -38.31Q2.13 -39.62 2.93 -40.56Q3.74 -41.5 5.57 -42.2L14.63 -45.69Q16.52 -46.43 17.82 -46.83Q19.12 -47.24 20.03 -47.24Q21.3 -47.24 22.05 -46.32Q22.81 -45.4 23.09 -42.91Z'],
+    [179.1, 'M24.28 -43.39V-12.16Q24.28 -9.94 24.68 -9.06Q25.08 -8.19 25.84 -7.72L26.84 -7.25Q27.89 -6.58 28.47 -5.71Q29.04 -4.85 29.04 -3.56Q29.04 -1.89 28.02 -0.94Q26.99 0 25.18 0H6.63Q4.83 0 3.8 -0.94Q2.76 -1.89 2.76 -3.56Q2.76 -4.85 3.33 -5.71Q3.9 -6.58 4.97 -7.25L5.98 -7.72Q6.77 -8.19 7.15 -9.06Q7.54 -9.94 7.54 -12.16V-30.96Q7.54 -32.88 7.07 -33.64Q6.6 -34.4 5.69 -34.82L4.32 -35.1Q3.25 -35.7 2.69 -36.43Q2.13 -37.15 2.13 -38.31Q2.13 -39.62 2.92 -40.55Q3.72 -41.49 5.57 -42.2L14.47 -45.62Q16.68 -46.49 18.07 -46.87Q19.45 -47.24 20.8 -47.24Q22.46 -47.24 23.37 -46.17Q24.28 -45.1 24.28 -43.39ZM15.13 -52.7Q10.53 -52.7 7.83 -55.06Q5.13 -57.42 5.13 -61.4Q5.13 -65.36 7.83 -67.69Q10.53 -70.03 15.13 -70.03Q19.74 -70.03 22.44 -67.69Q25.14 -65.36 25.14 -61.4Q25.14 -57.42 22.44 -55.06Q19.74 -52.7 15.13 -52.7Z']];
+  const FLEUR_LOGO = { x: 97.7, y: -25.6, r: 33.7 };
+  const fleurSVG = (x, y, r, petale, coeur) => `<g transform="translate(${x} ${y})"><g fill="${petale}">${PETALES(r * .43, r * .52, r * .56)}</g><circle r="${r * .25}" fill="${coeur}"/></g>`;
+  // Le logo complet ; les lettres prennent la couleur du texte autour.
+  const logoYori = h => `<svg class="logo-yori" viewBox="0 -72 210 80" height="${h}" width="${(h * 210 / 80).toFixed(1)}" role="img" aria-label="Yori"><g fill="currentColor">${LETTRES.map(([x, d]) => `<path transform="translate(${x} 0)" d="${d}"/>`).join('')}</g>${fleurSVG(FLEUR_LOGO.x, FLEUR_LOGO.y, FLEUR_LOGO.r, '#E0637A', '#F4D27A')}</svg>`;
+  // La fleur seule, quand la place manque.
+  const marque = taille => `<svg class="logo-fleur" viewBox="0 0 100 100" width="${taille}" height="${taille}" aria-hidden="true">${fleurSVG(50, 53, 44, '#E0637A', '#F4D27A')}</svg>`;
+  // Le même logo sur une image partagée. y : ligne d'écriture ; ancre : 0 à gauche, .5 au centre, 1 à droite.
+  function dessinerLogo(ctx, x, y, corps, couleur, ancre = 0) {
+    const k = corps / 100, f = FLEUR_LOGO;
+    ctx.save();
+    ctx.translate(x - 208 * k * ancre, y);
+    ctx.scale(k, k);
+    ctx.fillStyle = couleur;
+    LETTRES.forEach(([dx, d]) => { const p = new Path2D(); p.addPath(new Path2D(d), new DOMMatrix([1, 0, 0, 1, dx, 0])); ctx.fill(p); });
+    ctx.translate(f.x, f.y);
+    ctx.fillStyle = '#E0637A';
+    for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(0, -f.r * .56, f.r * .43, f.r * .52, 0, 0, 7); ctx.fill(); ctx.rotate(Math.PI * 2 / 5); }
+    ctx.fillStyle = '#F4D27A'; ctx.beginPath(); ctx.arc(0, 0, f.r * .25, 0, 7); ctx.fill();
+    ctx.restore();
   }
   try { // icône d'onglet
     const lien = document.createElement('link');
     lien.rel = 'icon';
-    lien.href = 'data:image/svg+xml,' + encodeURIComponent(sceau(64).replace('class="sceau-logo" ', 'xmlns="http://www.w3.org/2000/svg" '));
+    lien.href = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="23" fill="#F4B6C0"/>${fleurSVG(50, 53, 39, '#FFF6F1', '#E0637A')}</svg>`);
     document.head.appendChild(lien);
   } catch { /* rien */ }
 
@@ -3927,7 +3964,7 @@
       accueil() {
         afficher('accueil', `
           <div class="ob-haut">
-            <p class="ob-marque-petite">${sceau(30)}Yori</p>
+            <p class="ob-marque-petite">${logoYori(40)}</p>
             <button class="ob-enveloppe" id="ob-enveloppe" type="button" aria-label="Ouvrir ma première enveloppe">${dessinEnveloppe()}</button>
             <h1 class="ob-titre">Ta première enveloppe t'attend</h1>
             <p class="ob-texte">Chaque jour, trois cartes à découvrir pour décorer une page rien qu'à toi.</p>
@@ -3976,7 +4013,7 @@
       tropJeune() {
         afficher('age', `
           <div class="ob-haut">
-            <div class="ob-logo">${sceau(80)}</div>
+            <div class="ob-logo">${marque(80)}</div>
             <h1 class="ob-titre">On se retrouve bientôt !</h1>
             <p class="ob-texte">Yori est pensé pour les 15 ans et plus. Ton enveloppe t'attendra le moment venu.</p>
           </div>

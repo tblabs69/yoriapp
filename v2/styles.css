@@ -213,7 +213,7 @@ img { -webkit-user-drag: none; user-select: none; }
 .enveloppe-carte .discret { color: var(--env-texte); }
 .enveloppe-carte .scene-mini { height: 150px; display: grid; place-items: center; }
 .enveloppe-carte.dispo .enveloppe { animation: respire 3.2s ease-in-out infinite; }
-.enveloppe-carte .badge-nouveau { position: absolute; top: 16px; right: 16px; background: var(--sakura); color: #6E2A38; font-size: 12px; font-weight: 800; padding: 5px 10px; border-radius: 999px; }
+.enveloppe-carte .badge-nouveau { position: absolute; z-index: 2; top: 14px; right: 14px; background: var(--sakura); color: #6E2A38; font-size: 12px; font-weight: 800; padding: 5px 10px; border-radius: 999px; }
 .enveloppe-carte.ouverte { background: var(--carte); }
 .enveloppe-carte.ouverte .enveloppe { filter: saturate(.5); opacity: .7; transform: scale(.8); }
 .compte-rebours { font-variant-numeric: tabular-nums; color: var(--terracotta); white-space: nowrap; }
@@ -245,34 +245,22 @@ button.jour { border: 0; padding: 0; font: inherit; font-size: 11px; font-weight
 .legende-humeurs span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 5px; vertical-align: 0; }
 
 /* ---------- ENVELOPPE (dessin) ---------- */
-.enveloppe { position: relative; width: 190px; height: 128px; transform-style: preserve-3d; }
-.enveloppe .dos { position: absolute; inset: 0; border-radius: 10px; background: #EFD9C2; box-shadow: 0 14px 30px rgba(120, 70, 40, .22); }
-.enveloppe .poche { position: absolute; inset: 0; border-radius: 10px; z-index: 3;
-  background:
-    linear-gradient(to top right, #F6E5D2 49.6%, transparent 50%) left / 50.5% 100% no-repeat,
-    linear-gradient(to top left, #F3DFCA 49.6%, transparent 50%) right / 50.5% 100% no-repeat,
-    linear-gradient(to top, #F9EBDB 0, #F9EBDB 46%, transparent 46%);
-}
-.enveloppe .rabat {
-  position: absolute; left: 0; right: 0; top: 0; height: 62%; z-index: 4;
-  background: #F4E0CB; clip-path: polygon(0 0, 100% 0, 50% 100%);
-  transform-origin: top center; transition: transform .55s cubic-bezier(.4, 0, .2, 1), z-index 0s .25s;
-  filter: drop-shadow(0 2px 2px rgba(120, 70, 40, .15));
-  border-radius: 10px 10px 0 0;
-}
-.enveloppe .sceau {
-  position: absolute; left: 50%; top: 62%; width: 38px; height: 38px; margin: -22px 0 0 -19px; z-index: 5;
-  border-radius: 50%; background: radial-gradient(circle at 35% 30%, #E08A6C, var(--terracotta-fonce));
-  box-shadow: 0 2px 4px rgba(90, 30, 10, .3), inset 0 0 0 3px rgba(255, 255, 255, .12);
-  display: grid; place-items: center; color: #FCE6DC; transition: opacity .25s ease, transform .3s ease;
-}
-.enveloppe .sceau svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
-.enveloppe .lettre { position: absolute; left: 12px; right: 12px; top: 10px; bottom: 8px; z-index: 2; border-radius: 8px;
-  background: repeating-linear-gradient(45deg, #FFFBF4 0 8px, #FAF1E4 8px 16px); box-shadow: 0 0 0 1px rgba(0,0,0,.04);
-  transition: transform .6s cubic-bezier(.3, 1.3, .5, 1) .35s; }
-.enveloppe.ouvre .rabat { transform: rotateX(180deg); z-index: 1; }
-.enveloppe.ouvre .sceau { opacity: 0; transform: scale(.4); }
-.enveloppe.ouvre .lettre { transform: translateY(-62px); }
+/* Le papier fait 190 x 128. Le dessin déborde au-dessus, pour le rabat levé et ce qui sort. */
+.enveloppe { position: relative; width: 190px; height: 128px; }
+.enveloppe .env { position: absolute; left: -23.75px; top: -89px; width: 237.5px; height: 237.5px; overflow: visible; pointer-events: none; stroke: none; }
+.env g { transform-box: view-box; }
+.env-rabat { transform-origin: 200px 150px; transition: transform .26s cubic-bezier(.5, 0, .8, .4) .14s; }
+.env-rabat-leve { transform-origin: 200px 150px; transform: scaleY(0); transition: transform .3s cubic-bezier(.2, .6, .4, 1) .4s; }
+.env-cachet { transform-origin: 200px 264px; transition: transform .24s ease, opacity .22s ease; }
+.env-sort { transform-origin: 200px 270px; transition: transform .46s cubic-bezier(.3, 1.3, .5, 1) .6s; }
+.env-sort.c1 { transition-delay: .67s; } .env-sort.c2 { transition-delay: .74s; }
+.ouvre .env-rabat { transform: scaleY(0); }
+.ouvre .env-rabat-leve { transform: none; }
+.ouvre .env-cachet { opacity: 0; transform: scale(.5); }
+.ouvre .env-sort.c0 { transform: translate(-74px, -104px) rotate(-9deg); }
+.ouvre .env-sort.c1 { transform: translateY(-128px); }
+.ouvre .env-sort.c2 { transform: translate(74px, -104px) rotate(9deg); }
+.ouvre .env-feuille { transform: translateY(-112px); }
 
 /* ---------- OUVERTURE ---------- */
 #ecran-ouverture { display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top, 0px) + 72px) 20px calc(18px + var(--bas-sur)); }
@@ -590,7 +578,7 @@ button.jour { border: 0; padding: 0; font: inherit; font-size: 11px; font-weight
 @keyframes pivote { 0%, 30% { transform: rotate(90deg); } 60%, 100% { transform: rotate(0); } }
 
 /* ---------- LOGO ---------- */
-.sceau-logo { display: block; filter: drop-shadow(0 6px 12px rgba(120, 50, 30, .25)); }
+.logo-yori, .logo-fleur { display: block; flex: none; stroke: none; }
 .plus-hero .logo { display: inline-flex; align-items: center; gap: 12px; }
 
 /* ---------- ASTUCES (première page) ---------- */
@@ -770,7 +758,7 @@ button.jour { border: 0; padding: 0; font: inherit; font-size: 11px; font-weight
 
 /* ---------- MOI ---------- */
 .bientot .logo { display: flex; align-items: center; gap: 10px; font-family: var(--titre); font-variation-settings: 'SOFT' 100; font-weight: 700; font-size: 26px; margin-bottom: 8px; }
-.bientot .logo b { color: var(--terracotta); }
+.bientot .logo b { color: #E0637A; margin: -6px 0 0 -6px; font-size: 30px; }
 .bientot .logo em { margin-left: auto; font-family: var(--texte); font-style: normal; font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: var(--sakura-clair); color: var(--sakura-fonce); }
 
 /* ---------- ONBOARDING : l'enveloppe tout de suite ---------- */
@@ -1131,7 +1119,7 @@ button.jour:active { transform: scale(.92); }
 .carnet-carte small, .lettre-fermee small { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--encre-2); line-height: 1.35; }
 .carnet-carte em { display: block; margin-top: 8px; font-style: normal; font-size: 13.5px; font-weight: 800; color: var(--terracotta); }
 .lettre-fermee { background: linear-gradient(160deg, var(--env-1), var(--env-2)); }
-.lf-sceau { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #E7957A, #C4663F 55%, #94452B); color: #FBE3DA; }
+.lf-sceau { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 36% 30%, #F6D58A, #D9A441 55%, #A87420); color: #FFF3D2; }
 .lf-sceau svg { width: 24px; height: 24px; fill: currentColor; stroke: none; }
 
 /* ---------- MES PREMIERS SOUVENIRS ---------- */
