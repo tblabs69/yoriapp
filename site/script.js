@@ -1,15 +1,6 @@
-// Site getyori.app : sceau, défilé des stickers, apparitions, vidéo, inscription.
+// Site getyori.app : défilé des stickers, apparitions, vidéo, inscription.
 (() => {
   'use strict';
-
-  /* Le contour du sceau de cire (le même que dans l'app) */
-  const pts = [];
-  for (let i = 0; i <= 64; i++) {
-    const a = (i / 64) * Math.PI * 2;
-    const r = 46 + 2.6 * Math.sin(a * 16) + 1.2 * Math.sin(a * 5 + 1);
-    pts.push(`${(50 + r * Math.cos(a)).toFixed(1)},${(50 + r * Math.sin(a)).toFixed(1)}`);
-  }
-  document.getElementById('sceau-forme').setAttribute('d', 'M' + pts.join('L') + 'Z');
 
   /* Collections */
   const COLLECTIONS = [
